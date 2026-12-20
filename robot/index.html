@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Robot de casa</title>
+<meta name="theme-color" content="#16181d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Robot">
+<style>
+:root{--bg:#16181d;--card:#20232b;--ink:#f3f4f6;--dim:#9aa0ab;--acc:#ff6a13;--ok:#3ccf8e;--bad:#ff5d5d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom));min-height:100vh}
+main{max-width:520px;margin:0 auto}
+h1{font-size:28px;line-height:1.1;margin:20px 0 4px}
+p{margin:0 0 12px;color:var(--dim)}
+.card{background:var(--card);border-radius:18px;padding:18px;margin:14px 0}
+label{display:block;font-size:14px;color:var(--dim);margin:10px 0 6px}
+input{width:100%;font-size:16px;padding:12px 14px;border-radius:12px;border:1px solid #3a3f4b;background:#14161b;color:var(--ink)}
+button{font:inherit;font-weight:600;border:0;border-radius:14px;padding:14px 16px;min-height:48px;cursor:pointer;background:#2e323c;color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.pri{background:var(--acc);color:#fff;width:100%}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#mic{width:150px;height:150px;border-radius:50%;margin:8px auto 4px;display:grid;place-items:center;background:var(--acc);box-shadow:0 0 0 0 rgba(255,106,19,.5)}
+#mic svg{width:64px;height:64px;fill:#fff}
+#mic.on{animation:pulse 1.2s infinite}
+@keyframes pulse{to{box-shadow:0 0 0 28px rgba(255,106,19,0)}}
+.center{text-align:center}
+#heard{min-height:24px;font-size:18px;color:var(--ink)}
+#status{font-size:15px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:#111317;padding:10px;border-radius:10px;max-height:260px;overflow:auto;color:#cfd3da}
+.dev{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #2e323c}
+.dev small{color:var(--dim);display:block}
+a{color:var(--acc)}
+.hidden{display:none}
+details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;display:flex;align-items:center}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Robot de casa</h1>
+  <p id="sub">Xiaomi Robot Vacuum S20</p>
+
+  <!-- Configuración inicial -->
+  <section id="setup" class="card hidden">
+    <h2 style="margin:0 0 6px;font-size:20px">Configurar</h2>
+    <p>Escribe la clave que pusiste en Supabase como ROBOT_KEY. Solo se guarda en este móvil.</p>
+    <label for="key">Clave del robot</label>
+    <input id="key" type="password" autocomplete="off">
+    <label for="name">Nombre para llamarlo</label>
+    <input id="name" placeholder="Robot" autocomplete="off">
+    <div style="height:14px"></div>
+    <button class="pri" id="save">Guardar</button>
+  </section>
+
+  <!-- Pantalla principal -->
+  <section id="app" class="hidden">
+    <div class="card center">
+      <button id="mic" aria-label="Hablar"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button>
+      <div id="heard"></div>
+      <p id="hint">Pulsa y di, por ejemplo: «<span class="nm">Robot</span>, limpia»</p>
+      <div id="status"></div>
+    </div>
+
+    <div class="row">
+      <button data-cmd="start">Limpiar</button>
+      <button data-cmd="stop">Parar</button>
+      <button data-cmd="home">A la base</button>
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0 0 6px;font-size:18px">Robot</h2>
+      <div id="robotInfo"><p>Aún no has buscado el robot.</p></div>
+      <button class="pri" id="find">Buscar robot</button>
+      <div id="devices"></div>
+    </div>
+
+    <details class="card">
+      <summary>Diagnóstico</summary>
+      <pre id="log">Sin datos todavía.</pre>
+      <button id="reset" style="margin-top:10px">Cambiar clave o nombre</button>
+    </details>
+  </section>
+</main>
+
+<script>
+{
+const API = "https://sxaznusmvqagfzmimbzg.supabase.co/functions/v1/robot";
+// Órdenes MIoT (versión de prueba; se ajustan cuando sepamos el modelo exacto)
+const CMDS = {
+  start: { siid: 2, aiid: 1, txt: "Empezando a limpiar" },
+  stop:  { siid: 2, aiid: 2, txt: "Parando" },
+  home:  { siid: 3, aiid: 1, txt: "Volviendo a la base" },
+};
+const $ = (id) => document.getElementById(id);
+const store = {
+  get: (k) => { try { return localStorage.getItem("robot_" + k) || ""; } catch { return ""; } },
+  set: (k, v) => { try { localStorage.setItem("robot_" + k, v); } catch {} },
+  del: (k) => { try { localStorage.removeItem("robot_" + k); } catch {} },
+};
+
+function show() {
+  const has = !!store.get("key");
+  $("setup").classList.toggle("hidden", has);
+  $("app").classList.toggle("hidden", !has);
+  const nm = store.get("name") || "Robot";
+  document.querySelectorAll(".nm").forEach((e) => (e.textContent = nm));
+  $("title").textContent = nm;
+  const did = store.get("did");
+  if (did) {
+    $("robotInfo").innerHTML = "";
+    const p = document.createElement("p");
+    p.textContent = `${store.get("dname")} · modelo ${store.get("model")}`;
+    $("robotInfo").append(p);
+  }
+}
+
+function setStatus(text, cls = "") {
+  $("status").className = cls;
+  $("status").textContent = text;
+}
+function log(obj) {
+  $("log").textContent = typeof obj === "string" ? obj : JSON.stringify(obj, null, 2);
+}
+
+async function call(body) {
+  const res = await fetch(API, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-robot-key": store.get("key") },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({ error: "Respuesta no válida" }));
+  log({ enviado: body, http: res.status, respuesta: data });
+  if (res.status === 409 && data.verify_url) {
+    setStatus("Xiaomi pide verificar el acceso. Abre el enlace del diagnóstico y vuelve a intentarlo.", "bad");
+    $("log").innerHTML = "";
+    const a = document.createElement("a");
+    a.href = data.verify_url; a.target = "_blank"; a.rel = "noopener";
+    a.textContent = "Verificar mi cuenta Xiaomi";
+    $("log").append(a);
+    $("log").closest("details").open = true;
+    throw new Error("verify");
+  }
+  if (!res.ok) throw new Error(data.error || "Error " + res.status);
+  return data;
+}
+
+async function findRobot() {
+  setStatus("Buscando…");
+  $("devices").innerHTML = "";
+  try {
+    const { devices } = await call({ action: "devices" });
+    if (!devices.length) return setStatus("No hay aparatos en tu cuenta Xiaomi.", "bad");
+    setStatus(`Encontrados ${devices.length} aparatos.`, "ok");
+    for (const d of devices) {
+      const row = document.createElement("div");
+      row.className = "dev";
+      const info = document.createElement("div");
+      info.textContent = d.name;
+      const sm = document.createElement("small");
+      sm.textContent = `${d.model} · ${d.online ? "conectado" : "desconectado"}`;
+      info.append(sm);
+      const b = document.createElement("button");
+      b.textContent = "Usar";
+      b.onclick = () => {
+        store.set("did", d.did); store.set("model", d.model); store.set("dname", d.name);
+        $("devices").innerHTML = ""; show(); setStatus("Robot elegido.", "ok");
+      };
+      row.append(info, b);
+      $("devices").append(row);
+      if (/vacuum/i.test(d.model) && !store.get("did")) b.click();
+    }
+  } catch (e) {
+    if (e.message !== "verify") setStatus(e.message, "bad");
+  }
+}
+
+async function run(cmd) {
+  const c = CMDS[cmd];
+  if (!store.get("did")) return setStatus("Primero pulsa «Buscar robot».", "bad");
+  setStatus(c.txt + "…");
+  try {
+    const r = await call({ action: "action", did: store.get("did"), siid: c.siid, aiid: c.aiid });
+    const code = r?.result?.code ?? r?.code;
+    if (code === 0) setStatus(c.txt + " ✓", "ok");
+    else setStatus("El robot no ha aceptado la orden (mira Diagnóstico).", "bad");
+  } catch (e) {
+    if (e.message !== "verify") setStatus(e.message, "bad");
+  }
+}
+
+function parse(text) {
+  const t = text.toLowerCase();
+  if (/(para|parar|stop|detente|det[eé]n|quieto|pausa)/.test(t)) return "stop";
+  if (/(base|casa|carga|vuelve|vete a)/.test(t)) return "home";
+  if (/(limpia|aspira|barre|empieza|friega|empezar)/.test(t)) return "start";
+  return null;
+}
+
+// Voz
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+$("mic").onclick = () => {
+  if (!SR) return setStatus("Este navegador no reconoce voz. Usa los botones.", "bad");
+  if (rec) { rec.stop(); return; }
+  rec = new SR();
+  rec.lang = "es-ES";
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+  $("mic").classList.add("on");
+  $("heard").textContent = "Te escucho…";
+  rec.onresult = (e) => {
+    const r = e.results[e.results.length - 1];
+    $("heard").textContent = "«" + r[0].transcript + "»";
+    if (r.isFinal) {
+      const cmd = parse(r[0].transcript);
+      if (cmd) run(cmd); else setStatus("No he entendido la orden. Prueba «limpia», «para» o «a la base».", "bad");
+    }
+  };
+  rec.onerror = (e) => setStatus(e.error === "not-allowed" ? "Permite el micrófono para esta web." : "Error de voz: " + e.error, "bad");
+  rec.onend = () => { $("mic").classList.remove("on"); rec = null; };
+  rec.start();
+};
+
+document.querySelectorAll("[data-cmd]").forEach((b) => (b.onclick = () => run(b.dataset.cmd)));
+$("find").onclick = findRobot;
+$("save").onclick = () => {
+  const k = $("key").value.trim();
+  if (!k) return;
+  store.set("key", k);
+  store.set("name", $("name").value.trim() || "Robot");
+  $("key").value = "";
+  show();
+};
+$("reset").onclick = () => { store.del("key"); $("name").value = store.get("name"); show(); };
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+show();
+}
+</script>
+</body>
+</html>
