@@ -51,7 +51,7 @@ details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;d
     <h2 style="margin:0 0 6px;font-size:20px">Configurar</h2>
     <p>Escribe la clave que pusiste en Supabase como ROBOT_KEY. Solo se guarda en este móvil.</p>
     <label for="key">Clave del robot</label>
-    <input id="key" type="password" autocomplete="off">
+    <input id="key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
     <label for="name">Nombre para llamarlo</label>
     <input id="name" placeholder="Robot" autocomplete="off">
     <div style="height:14px"></div>
@@ -131,8 +131,8 @@ function log(obj) {
 async function call(body) {
   const res = await fetch(API, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-robot-key": store.get("key") },
-    body: JSON.stringify(body),
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ...body, key: store.get("key") }),
   });
   const data = await res.json().catch(() => ({ error: "Respuesta no válida" }));
   log({ enviado: body, http: res.status, respuesta: data });
