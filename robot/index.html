@@ -67,6 +67,13 @@ details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;d
       <div id="status"></div>
     </div>
 
+    <div id="codeBox" class="card hidden">
+      <label for="code">Código que te ha llegado de Xiaomi</label>
+      <input id="code" inputmode="numeric" autocomplete="one-time-code">
+      <div style="height:10px"></div>
+      <button class="pri" id="sendCode">Enviar código</button>
+    </div>
+
     <div class="row">
       <button data-cmd="start">Limpiar</button>
       <button data-cmd="stop">Parar</button>
@@ -136,14 +143,14 @@ async function call(body) {
   });
   const data = await res.json().catch(() => ({ error: "Respuesta no válida" }));
   log({ enviado: body, http: res.status, respuesta: data });
+  if (res.status === 409 && data.need_code) {
+    setStatus("Xiaomi te ha enviado un código por email. Escríbelo abajo.", "bad");
+    $("codeBox").classList.remove("hidden");
+    $("code").focus();
+    throw new Error("verify");
+  }
   if (res.status === 409 && data.verify_url) {
-    setStatus("Xiaomi pide verificar el acceso. Abre el enlace del diagnóstico y vuelve a intentarlo.", "bad");
-    $("log").innerHTML = "";
-    const a = document.createElement("a");
-    a.href = data.verify_url; a.target = "_blank"; a.rel = "noopener";
-    a.textContent = "Verificar mi cuenta Xiaomi";
-    $("log").append(a);
-    $("log").closest("details").open = true;
+    setStatus("Xiaomi pide verificar el acceso.", "bad");
     throw new Error("verify");
   }
   if (!res.ok) throw new Error(data.error || "Error " + res.status);
@@ -229,6 +236,20 @@ $("mic").onclick = () => {
 
 document.querySelectorAll("[data-cmd]").forEach((b) => (b.onclick = () => run(b.dataset.cmd)));
 $("find").onclick = findRobot;
+$("sendCode").onclick = async () => {
+  const c = $("code").value.trim();
+  if (!c) return;
+  setStatus("Comprobando el código…");
+  try {
+    await call({ action: "code", code: c });
+    $("code").value = "";
+    $("codeBox").classList.add("hidden");
+    setStatus("Cuenta verificada ✓", "ok");
+    findRobot();
+  } catch (e) {
+    if (e.message !== "verify") setStatus(e.message, "bad");
+  }
+};
 $("save").onclick = () => {
   const k = $("key").value.trim();
   if (!k) return;
