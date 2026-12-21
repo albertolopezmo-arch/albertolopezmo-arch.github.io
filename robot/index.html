@@ -89,7 +89,7 @@ details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;d
       <div class="center">
         <button id="mic" aria-label="Hablar"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button>
         <div id="heard"></div>
-        <p id="hint">Di, por ejemplo: «<span class="nm">Robot</span>, limpia la cocina en turbo»</p>
+        <p id="hint">Di, por ejemplo: «<span class="nm">Robot</span>, limpia la cocina en turbo dos veces»</p>
         <div id="status"></div>
       </div>
     </div>
@@ -121,6 +121,11 @@ details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;d
         <button data-v="1">Aspirar y fregar</button>
         <button data-v="2">Fregar</button>
         <button data-v="3">Aspirar, luego fregar</button>
+      </div>
+      <h2 style="margin-top:16px">Pasadas</h2>
+      <div class="seg" id="repeat" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+        <button data-v="0">1 vez</button>
+        <button data-v="1">2 veces</button>
       </div>
       <h2 style="margin-top:16px">Agua (al fregar)</h2>
       <div class="seg three" id="water">
@@ -174,6 +179,7 @@ const P = {
   battery: { siid: 3, piid: 1 },
   water:   { siid: 7, piid: 6 },
   volume:  { siid: 4, piid: 2 },
+  repeat:  { siid: 7, piid: 1 },
   cleanMin:  { siid: 7, piid: 22 },
   cleanArea: { siid: 7, piid: 23 },
   lastArea:  { siid: 7, piid: 29 },
@@ -240,7 +246,7 @@ function paintSeg(id, v) {
 async function refresh() {
   if (!did() || document.hidden) return;
   try {
-    const r = await call({ action: "get", did: did(), props: [P.status, P.battery, P.suction, P.mode, P.water, P.volume, P.cleanMin, P.cleanArea, P.lastArea] }, true);
+    const r = await call({ action: "get", did: did(), props: [P.status, P.battery, P.suction, P.mode, P.water, P.volume, P.repeat, P.cleanMin, P.cleanArea, P.lastArea] }, true);
     const vals = {};
     for (const x of (Array.isArray(r?.result) ? r.result : [])) vals[`${x.siid}.${x.piid}`] = x.value;
     const st = vals["2.1"], bat = vals["3.1"];
@@ -249,6 +255,7 @@ async function refresh() {
     if (vals["2.11"] != null) paintSeg("suction", vals["2.11"]);
     if (vals["2.4"] != null) paintSeg("mode", vals["2.4"]);
     if (vals["7.6"] != null) paintSeg("water", vals["7.6"]);
+    if (vals["7.1"] != null) paintSeg("repeat", vals["7.1"]);
     progress(st, vals["7.23"], vals["7.22"], vals["7.29"]);
     if (vals["4.2"] != null && !volBusy) {
       const v = vals["4.2"] > 10 || store.get("vol100") === "1" ? Math.round(vals["4.2"] / 10) : vals["4.2"];
@@ -455,6 +462,9 @@ function understand(text) {
   if (/aspira\w* y friega|friega y aspira/.test(t)) steps.push(() => setProp(P.mode, 1, "Aspirar y fregar"));
   else if (/(solo )?friega|fregar/.test(t)) steps.push(() => setProp(P.mode, 2, "Solo fregar"));
   else if (/solo aspira/.test(t)) steps.push(() => setProp(P.mode, 0, "Solo aspirar"));
+  // pasadas
+  if (/dos veces|2 veces|dos pasadas|doble/.test(t)) steps.push(() => setProp(P.repeat, 1, "Dos pasadas"));
+  else if (/una vez|1 vez|una pasada/.test(t)) steps.push(() => setProp(P.repeat, 0, "Una pasada"));
   // orden principal
   if (/\b(para|parar|stop|detente|deten|quieto|pausa)\b/.test(t)) return [() => run("stop")];
   if (/base|a casa|carga|vuelve/.test(t)) return [() => run("home")];
@@ -491,6 +501,7 @@ $("mic").onclick = () => {
 document.querySelectorAll("[data-cmd]").forEach((b) => (b.onclick = () => run(b.dataset.cmd)));
 document.querySelectorAll("#suction button").forEach((b) => (b.onclick = () => setProp(P.suction, Number(b.dataset.v), "Potencia " + SUCTION_TXT[b.dataset.v])));
 document.querySelectorAll("#mode button").forEach((b) => (b.onclick = () => setProp(P.mode, Number(b.dataset.v), "Modo " + b.textContent.toLowerCase())));
+document.querySelectorAll("#repeat button").forEach((b) => (b.onclick = () => setProp(P.repeat, Number(b.dataset.v), b.dataset.v === "1" ? "Dos pasadas" : "Una pasada")));
 document.querySelectorAll("#water button").forEach((b) => (b.onclick = () => setProp(P.water, Number(b.dataset.v), "Agua " + b.textContent.toLowerCase())));
 let volBusy = false, volT = null;
 $("vol").addEventListener("input", () => { volBusy = true; $("volTxt").textContent = $("vol").value; });
