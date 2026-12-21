@@ -11,31 +11,44 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Robot">
 <style>
-:root{--bg:#16181d;--card:#20232b;--ink:#f3f4f6;--dim:#9aa0ab;--acc:#ff6a13;--ok:#3ccf8e;--bad:#ff5d5d}
+:root{--bg:#16181d;--card:#20232b;--ink:#f3f4f6;--dim:#9aa0ab;--acc:#ff6a13;--ok:#3ccf8e;--bad:#ff5d5d;--line:#2e323c}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom));min-height:100vh}
 main{max-width:520px;margin:0 auto}
 h1{font-size:28px;line-height:1.1;margin:20px 0 4px}
+h2{margin:0 0 10px;font-size:18px}
 p{margin:0 0 12px;color:var(--dim)}
 .card{background:var(--card);border-radius:18px;padding:18px;margin:14px 0}
 label{display:block;font-size:14px;color:var(--dim);margin:10px 0 6px}
 input{width:100%;font-size:16px;padding:12px 14px;border-radius:12px;border:1px solid #3a3f4b;background:#14161b;color:var(--ink)}
-button{font:inherit;font-weight:600;border:0;border-radius:14px;padding:14px 16px;min-height:48px;cursor:pointer;background:#2e323c;color:var(--ink)}
+button{font:inherit;font-weight:600;border:0;border-radius:14px;padding:12px 14px;min-height:48px;cursor:pointer;background:#2e323c;color:var(--ink)}
 button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.5}
 .pri{background:var(--acc);color:#fff;width:100%}
 .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-#mic{width:150px;height:150px;border-radius:50%;margin:8px auto 4px;display:grid;place-items:center;background:var(--acc);box-shadow:0 0 0 0 rgba(255,106,19,.5)}
-#mic svg{width:64px;height:64px;fill:#fff}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;background:#14161b;padding:4px;border-radius:14px}
+.seg button{background:transparent;font-size:14px;padding:10px 4px;min-height:44px}
+.seg button.on{background:var(--acc);color:#fff}
+.seg.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+#mic{width:140px;height:140px;border-radius:50%;margin:4px auto;display:grid;place-items:center;background:var(--acc);box-shadow:0 0 0 0 rgba(255,106,19,.5)}
+#mic svg{width:60px;height:60px;fill:#fff}
 #mic.on{animation:pulse 1.2s infinite}
 @keyframes pulse{to{box-shadow:0 0 0 28px rgba(255,106,19,0)}}
 .center{text-align:center}
 #heard{min-height:24px;font-size:18px;color:var(--ink)}
 #status{font-size:15px}
 .ok{color:var(--ok)}.bad{color:var(--bad)}
+.state{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px}
+.state b{font-size:20px}
+.bat{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:15px}
+.bat i{display:block;width:44px;height:14px;border:2px solid var(--dim);border-radius:4px;position:relative}
+.bat i::after{content:"";position:absolute;inset:1px;width:calc(var(--b,0) * 1%);max-width:calc(100% - 2px);background:var(--ok);border-radius:2px}
+.rooms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.rooms button{text-align:left;font-weight:500}
+.rooms button.on{background:var(--acc);color:#fff}
 pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:#111317;padding:10px;border-radius:10px;max-height:260px;overflow:auto;color:#cfd3da}
-.dev{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #2e323c}
+.dev{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
 .dev small{color:var(--dim);display:block}
-a{color:var(--acc)}
 .hidden{display:none}
 details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;display:flex;align-items:center}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -48,7 +61,7 @@ details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;d
 
   <!-- Configuración inicial -->
   <section id="setup" class="card hidden">
-    <h2 style="margin:0 0 6px;font-size:20px">Configurar</h2>
+    <h2>Configurar</h2>
     <p>Escribe la clave que pusiste en Supabase como ROBOT_KEY. Solo se guarda en este móvil.</p>
     <label for="key">Clave del robot</label>
     <input id="key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
@@ -60,11 +73,17 @@ details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;d
 
   <!-- Pantalla principal -->
   <section id="app" class="hidden">
-    <div class="card center">
-      <button id="mic" aria-label="Hablar"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button>
-      <div id="heard"></div>
-      <p id="hint">Pulsa y di, por ejemplo: «<span class="nm">Robot</span>, limpia»</p>
-      <div id="status"></div>
+    <div class="card">
+      <div class="state">
+        <b id="stText">—</b>
+        <span class="bat"><i id="batBar"></i><span id="batTxt">—</span></span>
+      </div>
+      <div class="center">
+        <button id="mic" aria-label="Hablar"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button>
+        <div id="heard"></div>
+        <p id="hint">Di, por ejemplo: «<span class="nm">Robot</span>, limpia la cocina en turbo»</p>
+        <div id="status"></div>
+      </div>
     </div>
 
     <div id="codeBox" class="card hidden">
@@ -75,15 +94,48 @@ details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;d
     </div>
 
     <div class="row">
-      <button data-cmd="start">Limpiar</button>
+      <button data-cmd="start">Limpiar todo</button>
       <button data-cmd="stop">Parar</button>
       <button data-cmd="home">A la base</button>
     </div>
 
     <div class="card">
-      <h2 style="margin:0 0 6px;font-size:18px">Robot</h2>
+      <h2>Potencia</h2>
+      <div class="seg" id="suction">
+        <button data-v="0">Silencio</button>
+        <button data-v="1">Normal</button>
+        <button data-v="2">Fuerte</button>
+        <button data-v="3">Turbo</button>
+      </div>
+      <h2 style="margin-top:16px">Modo</h2>
+      <div class="seg" id="mode">
+        <button data-v="0">Aspirar</button>
+        <button data-v="1">Aspirar y fregar</button>
+        <button data-v="2">Fregar</button>
+        <button data-v="3">Aspirar, luego fregar</button>
+      </div>
+      <h2 style="margin-top:16px">Agua (al fregar)</h2>
+      <div class="seg three" id="water">
+        <button data-v="0">Poca</button>
+        <button data-v="1">Media</button>
+        <button data-v="2">Mucha</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Habitaciones</h2>
+      <p id="roomsHint">Pulsa «Cargar habitaciones» para traer las de tu mapa de Xiaomi Home.</p>
+      <div class="rooms" id="rooms"></div>
+      <div style="height:10px"></div>
+      <button class="pri" id="cleanRooms" disabled>Limpiar las elegidas</button>
+      <div style="height:8px"></div>
+      <button id="loadRooms" style="width:100%">Cargar habitaciones</button>
+    </div>
+
+    <div class="card">
+      <h2>Robot</h2>
       <div id="robotInfo"><p>Aún no has buscado el robot.</p></div>
-      <button class="pri" id="find">Buscar robot</button>
+      <button id="find" style="width:100%">Buscar robot</button>
       <div id="devices"></div>
     </div>
 
@@ -98,18 +150,32 @@ details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;d
 <script>
 {
 const API = "https://sxaznusmvqagfzmimbzg.supabase.co/functions/v1/robot";
-// Órdenes MIoT (versión de prueba; se ajustan cuando sepamos el modelo exacto)
+// Órdenes MIoT del Xiaomi Robot Vacuum S20 (xiaomi.vacuum.d106gl)
 const CMDS = {
   start: { siid: 2, aiid: 1, txt: "Empezando a limpiar" },
   stop:  { siid: 2, aiid: 2, txt: "Parando" },
   home:  { siid: 3, aiid: 1, txt: "Volviendo a la base" },
 };
+const P = {
+  status:  { siid: 2, piid: 1 },
+  mode:    { siid: 2, piid: 4 },
+  suction: { siid: 2, piid: 11 },
+  battery: { siid: 3, piid: 1 },
+  water:   { siid: 7, piid: 6 },
+};
+const STATUS = ["Durmiendo", "En espera", "En pausa", "Volviendo a la base", "Cargando", "Aspirando",
+  "Aspirando y fregando", "Fregando", "Actualizando", "Haciendo el mapa", "Carga completa"];
+const SUCTION_TXT = ["silencio", "normal", "fuerte", "turbo"];
+
 const $ = (id) => document.getElementById(id);
 const store = {
   get: (k) => { try { return localStorage.getItem("robot_" + k) || ""; } catch { return ""; } },
   set: (k, v) => { try { localStorage.setItem("robot_" + k, v); } catch {} },
   del: (k) => { try { localStorage.removeItem("robot_" + k); } catch {} },
 };
+let rooms = [];
+try { rooms = JSON.parse(store.get("rooms") || "[]"); } catch { rooms = []; }
+const picked = new Set();
 
 function show() {
   const has = !!store.get("key");
@@ -118,22 +184,17 @@ function show() {
   const nm = store.get("name") || "Robot";
   document.querySelectorAll(".nm").forEach((e) => (e.textContent = nm));
   $("title").textContent = nm;
-  const did = store.get("did");
-  if (did) {
+  if (store.get("did")) {
     $("robotInfo").innerHTML = "";
     const p = document.createElement("p");
     p.textContent = `${store.get("dname")} · modelo ${store.get("model")}`;
     $("robotInfo").append(p);
   }
+  drawRooms();
 }
 
-function setStatus(text, cls = "") {
-  $("status").className = cls;
-  $("status").textContent = text;
-}
-function log(obj) {
-  $("log").textContent = typeof obj === "string" ? obj : JSON.stringify(obj, null, 2);
-}
+function setStatus(text, cls = "") { $("status").className = cls; $("status").textContent = text; }
+function log(obj) { $("log").textContent = typeof obj === "string" ? obj : JSON.stringify(obj, null, 2); }
 
 async function call(body) {
   const res = await fetch(API, {
@@ -149,14 +210,132 @@ async function call(body) {
     $("code").focus();
     throw new Error("verify");
   }
-  if (res.status === 409 && data.verify_url) {
-    setStatus("Xiaomi pide verificar el acceso.", "bad");
-    throw new Error("verify");
-  }
   if (!res.ok) throw new Error(data.error || "Error " + res.status);
   return data;
 }
+const quiet = (e) => { if (e.message !== "verify") setStatus(e.message, "bad"); };
+const did = () => store.get("did");
+const okCode = (r) => (r?.result?.code ?? r?.code) === 0;
 
+// ---------- estado ----------
+function paintSeg(id, v) {
+  document.querySelectorAll(`#${id} button`).forEach((b) => b.classList.toggle("on", Number(b.dataset.v) === v));
+}
+async function refresh() {
+  if (!did() || document.hidden) return;
+  try {
+    const r = await call({ action: "get", did: did(), props: [P.status, P.battery, P.suction, P.mode, P.water] });
+    const vals = {};
+    for (const x of r?.result ?? []) vals[`${x.siid}.${x.piid}`] = x.value;
+    const st = vals["2.1"], bat = vals["3.1"];
+    if (st != null) $("stText").textContent = STATUS[st] ?? `Estado ${st}`;
+    if (bat != null) { $("batTxt").textContent = bat + " %"; $("batBar").style.setProperty("--b", bat); }
+    if (vals["2.11"] != null) paintSeg("suction", vals["2.11"]);
+    if (vals["2.4"] != null) paintSeg("mode", vals["2.4"]);
+    if (vals["7.6"] != null) paintSeg("water", vals["7.6"]);
+  } catch { /* sin conexión: se reintenta en el siguiente ciclo */ }
+}
+
+async function setProp(prop, value, txt) {
+  if (!did()) return setStatus("Primero pulsa «Buscar robot».", "bad");
+  try {
+    const r = await call({ action: "set", did: did(), props: [{ ...prop, value }] });
+    const ok = (r?.result ?? []).every((x) => x.code === 0);
+    setStatus(ok ? txt + " ✓" : "El robot no ha aceptado el cambio (mira Diagnóstico).", ok ? "ok" : "bad");
+    if (ok) refresh();
+  } catch (e) { quiet(e); }
+}
+
+// ---------- órdenes ----------
+async function run(cmd) {
+  const c = CMDS[cmd];
+  if (!did()) return setStatus("Primero pulsa «Buscar robot».", "bad");
+  setStatus(c.txt + "…");
+  try {
+    const r = await call({ action: "action", did: did(), siid: c.siid, aiid: c.aiid });
+    setStatus(okCode(r) ? c.txt + " ✓" : "El robot no ha aceptado la orden (mira Diagnóstico).", okCode(r) ? "ok" : "bad");
+    setTimeout(refresh, 3000);
+  } catch (e) { quiet(e); }
+}
+
+async function cleanRooms(ids) {
+  if (!ids.length) return;
+  const names = ids.map((id) => rooms.find((r) => r.id === id)?.name ?? id).join(", ");
+  setStatus(`Limpiando ${names}…`);
+  try {
+    // servicio 7, acción 3 (set-room-clean): ids separados por comas, modo 0 (normal), operación 1 (empezar)
+    const r = await call({ action: "action", did: did(), siid: 7, aiid: 3, in: [ids.join(","), 0, 1] });
+    setStatus(okCode(r) ? `Limpiando ${names} ✓` : "El robot no ha aceptado la orden (mira Diagnóstico).", okCode(r) ? "ok" : "bad");
+    setTimeout(refresh, 3000);
+  } catch (e) { quiet(e); }
+}
+
+// ---------- habitaciones ----------
+function parseRooms(raw) {
+  // Xiaomi devuelve la lista como texto; probamos JSON y, si no, pares "id:nombre"
+  const out = [];
+  const walk = (o) => {
+    if (Array.isArray(o)) {
+      if (o.length >= 2 && typeof o[0] === "number" && typeof o[1] === "string") out.push({ id: o[0], name: o[1] });
+      else o.forEach(walk);
+    } else if (o && typeof o === "object") {
+      const id = o.id ?? o.roomId ?? o.room_id;
+      const name = o.name ?? o.roomName ?? o.room_name;
+      if (id != null && name) out.push({ id: Number(id), name: String(name) });
+      else Object.values(o).forEach(walk);
+    } else if (typeof o === "string" && /[\[{]/.test(o)) {
+      try { walk(JSON.parse(o)); } catch {}
+    }
+  };
+  try { walk(JSON.parse(raw)); } catch {
+    for (const m of String(raw).matchAll(/(\d+)\s*[:=]\s*([^,;]+)/g)) out.push({ id: Number(m[1]), name: m[2].trim() });
+  }
+  const seen = new Set();
+  return out.filter((r) => r.name && !seen.has(r.id) && seen.add(r.id));
+}
+
+async function loadRooms() {
+  if (!did()) return setStatus("Primero pulsa «Buscar robot».", "bad");
+  setStatus("Cargando habitaciones…");
+  try {
+    let found = [];
+    // 1) propiedad 10.17 (room-id-name-list)
+    const r1 = await call({ action: "get", did: did(), props: [{ siid: 10, piid: 17 }] });
+    const v1 = r1?.result?.[0]?.value;
+    if (v1) found = parseRooms(v1);
+    // 2) si no hay nada, acción 10.13 (get-map-room-list)
+    if (!found.length) {
+      const r2 = await call({ action: "action", did: did(), siid: 10, aiid: 13 });
+      const outs = r2?.result?.out ?? [];
+      for (const o of outs) found = found.concat(parseRooms(typeof o === "string" ? o : JSON.stringify(o)));
+    }
+    if (!found.length) return setStatus("No he podido leer las habitaciones. Mándame una captura de Diagnóstico.", "bad");
+    rooms = found;
+    store.set("rooms", JSON.stringify(rooms));
+    drawRooms();
+    setStatus(`${rooms.length} habitaciones cargadas ✓`, "ok");
+  } catch (e) { quiet(e); }
+}
+
+function drawRooms() {
+  const box = $("rooms");
+  box.innerHTML = "";
+  $("roomsHint").classList.toggle("hidden", rooms.length > 0);
+  for (const r of rooms) {
+    const b = document.createElement("button");
+    b.textContent = r.name;
+    b.classList.toggle("on", picked.has(r.id));
+    b.onclick = () => {
+      picked.has(r.id) ? picked.delete(r.id) : picked.add(r.id);
+      b.classList.toggle("on", picked.has(r.id));
+      $("cleanRooms").disabled = picked.size === 0;
+    };
+    box.append(b);
+  }
+  $("cleanRooms").disabled = picked.size === 0;
+}
+
+// ---------- buscar robot ----------
 async function findRobot() {
   setStatus("Buscando…");
   $("devices").innerHTML = "";
@@ -176,40 +355,38 @@ async function findRobot() {
       b.textContent = "Usar";
       b.onclick = () => {
         store.set("did", d.did); store.set("model", d.model); store.set("dname", d.name);
-        $("devices").innerHTML = ""; show(); setStatus("Robot elegido.", "ok");
+        $("devices").innerHTML = ""; show(); setStatus("Robot elegido.", "ok"); refresh();
       };
       row.append(info, b);
       $("devices").append(row);
       if (/vacuum/i.test(d.model) && !store.get("did")) b.click();
     }
-  } catch (e) {
-    if (e.message !== "verify") setStatus(e.message, "bad");
-  }
+  } catch (e) { quiet(e); }
 }
 
-async function run(cmd) {
-  const c = CMDS[cmd];
-  if (!store.get("did")) return setStatus("Primero pulsa «Buscar robot».", "bad");
-  setStatus(c.txt + "…");
-  try {
-    const r = await call({ action: "action", did: store.get("did"), siid: c.siid, aiid: c.aiid });
-    const code = r?.result?.code ?? r?.code;
-    if (code === 0) setStatus(c.txt + " ✓", "ok");
-    else setStatus("El robot no ha aceptado la orden (mira Diagnóstico).", "bad");
-  } catch (e) {
-    if (e.message !== "verify") setStatus(e.message, "bad");
-  }
+// ---------- voz ----------
+const plain = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function understand(text) {
+  const t = plain(text);
+  const steps = [];
+  // potencia
+  if (/turbo|maxim|a tope/.test(t)) steps.push(() => setProp(P.suction, 3, "Potencia turbo"));
+  else if (/fuerte/.test(t)) steps.push(() => setProp(P.suction, 2, "Potencia fuerte"));
+  else if (/silenc|flojo|suave/.test(t)) steps.push(() => setProp(P.suction, 0, "Modo silencio"));
+  else if (/normal/.test(t)) steps.push(() => setProp(P.suction, 1, "Potencia normal"));
+  // modo
+  if (/aspira\w* y friega|friega y aspira/.test(t)) steps.push(() => setProp(P.mode, 1, "Aspirar y fregar"));
+  else if (/(solo )?friega|fregar/.test(t)) steps.push(() => setProp(P.mode, 2, "Solo fregar"));
+  else if (/solo aspira/.test(t)) steps.push(() => setProp(P.mode, 0, "Solo aspirar"));
+  // orden principal
+  if (/\b(para|parar|stop|detente|deten|quieto|pausa)\b/.test(t)) return [() => run("stop")];
+  if (/base|a casa|carga|vuelve/.test(t)) return [() => run("home")];
+  const hit = rooms.filter((r) => t.includes(plain(r.name)));
+  if (hit.length) steps.push(() => cleanRooms(hit.map((r) => r.id)));
+  else if (/limpia|aspira|barre|empieza|friega|empezar/.test(t)) steps.push(() => run("start"));
+  return steps;
 }
 
-function parse(text) {
-  const t = text.toLowerCase();
-  if (/(para|parar|stop|detente|det[eé]n|quieto|pausa)/.test(t)) return "stop";
-  if (/(base|casa|carga|vuelve|vete a)/.test(t)) return "home";
-  if (/(limpia|aspira|barre|empieza|friega|empezar)/.test(t)) return "start";
-  return null;
-}
-
-// Voz
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
 $("mic").onclick = () => {
@@ -218,23 +395,28 @@ $("mic").onclick = () => {
   rec = new SR();
   rec.lang = "es-ES";
   rec.interimResults = true;
-  rec.maxAlternatives = 1;
   $("mic").classList.add("on");
   $("heard").textContent = "Te escucho…";
-  rec.onresult = (e) => {
+  rec.onresult = async (e) => {
     const r = e.results[e.results.length - 1];
     $("heard").textContent = "«" + r[0].transcript + "»";
-    if (r.isFinal) {
-      const cmd = parse(r[0].transcript);
-      if (cmd) run(cmd); else setStatus("No he entendido la orden. Prueba «limpia», «para» o «a la base».", "bad");
-    }
+    if (!r.isFinal) return;
+    const steps = understand(r[0].transcript);
+    if (!steps.length) return setStatus("No he entendido la orden. Prueba «limpia la cocina», «turbo» o «a la base».", "bad");
+    for (const s of steps) await s(); // primero potencia/modo, luego limpiar
   };
   rec.onerror = (e) => setStatus(e.error === "not-allowed" ? "Permite el micrófono para esta web." : "Error de voz: " + e.error, "bad");
   rec.onend = () => { $("mic").classList.remove("on"); rec = null; };
   rec.start();
 };
 
+// ---------- botones ----------
 document.querySelectorAll("[data-cmd]").forEach((b) => (b.onclick = () => run(b.dataset.cmd)));
+document.querySelectorAll("#suction button").forEach((b) => (b.onclick = () => setProp(P.suction, Number(b.dataset.v), "Potencia " + SUCTION_TXT[b.dataset.v])));
+document.querySelectorAll("#mode button").forEach((b) => (b.onclick = () => setProp(P.mode, Number(b.dataset.v), "Modo " + b.textContent.toLowerCase())));
+document.querySelectorAll("#water button").forEach((b) => (b.onclick = () => setProp(P.water, Number(b.dataset.v), "Agua " + b.textContent.toLowerCase())));
+$("cleanRooms").onclick = () => cleanRooms([...picked]);
+$("loadRooms").onclick = loadRooms;
 $("find").onclick = findRobot;
 $("sendCode").onclick = async () => {
   const c = $("code").value.trim();
@@ -246,9 +428,7 @@ $("sendCode").onclick = async () => {
     $("codeBox").classList.add("hidden");
     setStatus("Cuenta verificada ✓", "ok");
     findRobot();
-  } catch (e) {
-    if (e.message !== "verify") setStatus(e.message, "bad");
-  }
+  } catch (e) { quiet(e); }
 };
 $("save").onclick = () => {
   const k = $("key").value.trim();
@@ -257,11 +437,15 @@ $("save").onclick = () => {
   store.set("name", $("name").value.trim() || "Robot");
   $("key").value = "";
   show();
+  refresh();
 };
 $("reset").onclick = () => { store.del("key"); $("name").value = store.get("name"); show(); };
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 show();
+refresh();
+const timer = setInterval(refresh, 20000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 }
 </script>
 </body>
