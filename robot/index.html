@@ -125,6 +125,7 @@ details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;d
     <div class="card">
       <h2>Habitaciones</h2>
       <p id="roomsHint">Pulsa «Cargar habitaciones» para traer las de tu mapa de Xiaomi Home.</p>
+      <p id="roomsTip" style="font-size:13px">Mantén pulsada una habitación para cambiarle el nombre.</p>
       <div class="rooms" id="rooms"></div>
       <div style="height:10px"></div>
       <button class="pri" id="cleanRooms" disabled>Limpiar las elegidas</button>
@@ -175,7 +176,7 @@ const store = {
 };
 let rooms = [];
 try { rooms = JSON.parse(store.get("rooms") || "[]"); } catch { rooms = []; }
-if (store.get("roomsv") !== "2") { rooms = []; store.del("rooms"); store.set("roomsv", "2"); }
+if (store.get("roomsv") !== "3") { rooms = []; store.del("rooms"); store.set("roomsv", "3"); }
 const picked = new Set();
 
 function show() {
@@ -264,8 +265,9 @@ async function cleanRooms(ids) {
   const names = ids.map((id) => rooms.find((r) => r.id === id)?.name ?? id).join(", ");
   setStatus(`Limpiando ${names}…`);
   try {
-    // servicio 7, acción 3 (set-room-clean): ids separados por comas, modo 0 (normal), operación 1 (empezar)
-    const r = await call({ action: "action", did: did(), siid: 7, aiid: 3, in: [ids.join(","), 0, 1] });
+    // 7.3 set-room-clean: ids separados por comas, modo 0, operación 1 (empezar); si no, 2.7 start-room-sweep
+    let r = await call({ action: "action", did: did(), siid: 7, aiid: 3, in: [ids.join(","), 0, 1] });
+    if (!okCode(r)) r = await call({ action: "action", did: did(), siid: 2, aiid: 7, in: [ids.join(",")] });
     setStatus(okCode(r) ? `Limpiando ${names} ✓` : "El robot no ha aceptado la orden (mira Diagnóstico).", okCode(r) ? "ok" : "bad");
     setTimeout(refresh, 3000);
   } catch (e) { quiet(e); }
@@ -295,29 +297,39 @@ function parseRooms(raw) {
   return out.filter((r) => r.name && !seen.has(r.id) && seen.add(r.id));
 }
 
+// Nombres: el robot solo da números. 10 y 11 son Salón y Cocina (comprobado con sus ajustes en Xiaomi Home).
+const DEFAULT_NAMES = { 10: "Salón", 11: "Cocina" };
+function roomNames() { try { return JSON.parse(store.get("roomnames") || "{}"); } catch { return {}; } }
+
 async function loadRooms() {
   if (!did()) return setStatus("Primero pulsa «Buscar robot».", "bad");
-  setStatus("Buscando habitaciones (tarda unos segundos)…");
+  setStatus("Buscando habitaciones…");
   try {
-    const r = await call({ action: "probe", did: did() }, true);
-    const probe = r?.probe ?? {};
-    log({ prueba: Object.keys(probe).length + " consultas guardadas" });
-    let found = [];
-    for (const [k, v] of Object.entries(probe)) {
-      if (k === "get 10.4" || k === "act 10.1") continue; // lista de planos, no habitaciones
-      const res = v?.result ?? v;
-      const vals = [];
-      if (res?.value != null) vals.push(res.value);
-      if (Array.isArray(res?.out)) for (const o of res.out) vals.push(o?.value ?? o);
-      for (const x of vals) found = found.concat(parseRooms(typeof x === "string" ? x : JSON.stringify(x)));
-    }
-    const uniq = new Map(found.map((x) => [x.id, x]));
-    if (!uniq.size) return setStatus("Todavía no las encuentro. Dile a Claude que ya has pulsado el botón.", "bad");
-    rooms = [...uniq.values()];
+    const m = await call({ action: "get", did: did(), props: [{ siid: 10, piid: 2 }] }, true);
+    const mapId = Array.isArray(m?.result) ? m.result[0]?.value : null;
+    if (mapId == null) return setStatus("No he podido leer el mapa actual.", "bad");
+    // 7.5 get-preference-clean: devuelve ["orden_idHabitación_modo_succión_agua_repeticiones_…", …]
+    const r = await call({ action: "action", did: did(), siid: 7, aiid: 5, in: [mapId] });
+    const raw = r?.result?.out?.[0];
+    let list = [];
+    try { list = JSON.parse(raw || "[]"); } catch {}
+    const names = roomNames();
+    const ids = [...new Set(list.map((x) => Number(String(x).split("_")[1])).filter((n) => Number.isFinite(n)))];
+    if (!ids.length) return setStatus("El mapa no tiene habitaciones divididas.", "bad");
+    rooms = ids.map((id) => ({ id, name: names[id] || DEFAULT_NAMES[id] || `Habitación ${id}` }));
     store.set("rooms", JSON.stringify(rooms));
     drawRooms();
     setStatus(`${rooms.length} habitaciones cargadas ✓`, "ok");
   } catch (e) { quiet(e); }
+}
+
+function renameRoom(room) {
+  const n = window.prompt("Nombre de la habitación", room.name);
+  if (!n || !n.trim()) return;
+  room.name = n.trim();
+  const names = roomNames(); names[room.id] = room.name; store.set("roomnames", JSON.stringify(names));
+  store.set("rooms", JSON.stringify(rooms));
+  drawRooms();
 }
 
 function drawRooms() {
@@ -333,6 +345,11 @@ function drawRooms() {
       b.classList.toggle("on", picked.has(r.id));
       $("cleanRooms").disabled = picked.size === 0;
     };
+    let t = null;
+    b.addEventListener("pointerdown", () => { t = setTimeout(() => { t = "done"; renameRoom(r); }, 700); });
+    b.addEventListener("pointerup", () => { if (t !== "done") clearTimeout(t); });
+    b.addEventListener("pointerleave", () => { if (t !== "done") clearTimeout(t); });
+    b.addEventListener("click", (e) => { if (t === "done") { e.stopImmediatePropagation(); t = null; } }, true);
     box.append(b);
   }
   $("cleanRooms").disabled = picked.size === 0;
