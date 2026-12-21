@@ -45,6 +45,11 @@ button:disabled{opacity:.5}
 .bat i{display:block;width:44px;height:14px;border:2px solid var(--dim);border-radius:4px;position:relative}
 .bat i::after{content:"";position:absolute;inset:1px;width:calc(var(--b,0) * 1%);max-width:calc(100% - 2px);background:var(--ok);border-radius:2px}
 .pbar{height:12px;background:#14161b;border-radius:8px;overflow:hidden}.pbar i{display:block;height:100%;width:0;background:var(--acc);border-radius:8px;transition:width .6s}
+.part{padding:10px 0;border-top:1px solid var(--line)}.part:first-child{border-top:0}
+.part .top{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:6px}
+.part button{min-height:40px;padding:8px 12px;font-size:14px}
+.low i{background:var(--bad)!important}
+#alert{background:var(--bad);color:#fff;border-radius:14px;padding:12px 14px;margin:14px 0;font-weight:600}
 .rooms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .rooms button{text-align:left;font-weight:500}
 .rooms button.on{background:var(--acc);color:#fff}
@@ -75,6 +80,7 @@ details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;d
 
   <!-- Pantalla principal -->
   <section id="app" class="hidden">
+    <div id="alert" class="hidden"></div>
     <div class="card">
       <div class="state">
         <b id="stText">—</b>
@@ -149,6 +155,24 @@ details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;d
     </div>
 
     <div class="card">
+      <h2>Depósito</h2>
+      <div class="pbar"><i id="binFill"></i></div>
+      <p id="binTxt" style="margin:8px 0 10px">Aún sin datos.</p>
+      <div class="seg three" id="binLimit">
+        <button data-v="30">Aviso a 30 m²</button>
+        <button data-v="50">50 m²</button>
+        <button data-v="80">80 m²</button>
+      </div>
+      <div style="height:10px"></div>
+      <button id="binReset" style="width:100%">Ya lo he vaciado</button>
+    </div>
+
+    <div class="card">
+      <h2>Desgaste de piezas</h2>
+      <div id="parts"><p>Cargando…</p></div>
+    </div>
+
+    <div class="card">
       <h2>Robot</h2>
       <div id="robotInfo"><p>Aún no has buscado el robot.</p></div>
       <button id="find" style="width:100%">Buscar robot</button>
@@ -183,6 +207,7 @@ const P = {
   cleanMin:  { siid: 7, piid: 22 },
   cleanArea: { siid: 7, piid: 23 },
   lastArea:  { siid: 7, piid: 29 },
+  lastStart: { siid: 7, piid: 27 },
 };
 const STATUS = ["Durmiendo", "En espera", "En pausa", "Volviendo a la base", "Cargando", "Aspirando",
   "Aspirando y fregando", "Fregando", "Actualizando", "Haciendo el mapa", "Carga completa"];
@@ -246,7 +271,7 @@ function paintSeg(id, v) {
 async function refresh() {
   if (!did() || document.hidden) return;
   try {
-    const r = await call({ action: "get", did: did(), props: [P.status, P.battery, P.suction, P.mode, P.water, P.volume, P.repeat, P.cleanMin, P.cleanArea, P.lastArea] }, true);
+    const r = await call({ action: "get", did: did(), props: [P.status, P.battery, P.suction, P.mode, P.water, P.volume, P.repeat, P.cleanMin, P.cleanArea, P.lastArea, P.lastStart] }, true);
     const vals = {};
     for (const x of (Array.isArray(r?.result) ? r.result : [])) vals[`${x.siid}.${x.piid}`] = x.value;
     const st = vals["2.1"], bat = vals["3.1"];
@@ -257,6 +282,8 @@ async function refresh() {
     if (vals["7.6"] != null) paintSeg("water", vals["7.6"]);
     if (vals["7.1"] != null) paintSeg("repeat", vals["7.1"]);
     progress(st, vals["7.23"], vals["7.22"], vals["7.29"]);
+    binCheck(vals["7.27"], vals["7.29"]);
+    loadParts();
     if (vals["4.2"] != null && !volBusy) {
       const v = vals["4.2"] > 10 || store.get("vol100") === "1" ? Math.round(vals["4.2"] / 10) : vals["4.2"];
       $("vol").value = v; $("volTxt").textContent = v;
@@ -298,6 +325,92 @@ function progress(st, area, mins, prevArea) {
   } else if (!wasCleaning && $("ptxt").textContent.indexOf("Terminado") !== 0) {
     box.classList.add("hidden");
   }
+}
+
+// ---------- depósito: m² desde que se vació ----------
+// Usa el registro de la última limpieza del robot (7.27 hora de inicio, 7.29 m²): cuenta aunque la app estuviera cerrada.
+function binLimit() { return Number(store.get("binlimit") || 50); }
+function binCheck(recStart, recArea) {
+  if (recStart && recArea != null && String(recStart) !== store.get("binlast")) {
+    if (store.get("binlast")) store.set("binarea", String(Number(store.get("binarea") || 0) + Number(recArea)));
+    store.set("binlast", String(recStart)); // la primera vez solo marca el punto de partida
+  }
+  drawBin();
+}
+function drawBin() {
+  const a = Number(store.get("binarea") || 0), lim = binLimit();
+  const pct = Math.min(100, Math.round((a / lim) * 100));
+  $("binFill").style.width = pct + "%";
+  $("binFill").parentElement.classList.toggle("low", a >= lim);
+  $("binTxt").textContent = store.get("binlast")
+    ? `${a} de ${lim} m² desde que lo vaciaste` + (a >= lim ? " · toca vaciarlo" : "")
+    : "Empezará a contar a partir de la próxima limpieza.";
+  paintSeg("binLimit", lim);
+  updateAlert();
+}
+
+// ---------- desgaste de piezas ----------
+const PARTS = [
+  { key: "side", name: "Cepillo lateral", life: { siid: 7, piid: 8 }, idx: 2 },
+  { key: "main", name: "Cepillo principal", life: { siid: 7, piid: 10 }, idx: 1 },
+  { key: "filter", name: "Filtro", life: { siid: 7, piid: 12 }, idx: 3 },
+  { key: "mop", name: "Mopa", life: { siid: 7, piid: 14 }, idx: 4 },
+];
+let partLife = {}, partsAt = 0;
+async function loadParts(force = false) {
+  if (!did() || (!force && Date.now() - partsAt < 10 * 60 * 1000)) return;
+  partsAt = Date.now();
+  try {
+    const r = await call({ action: "get", did: did(), props: PARTS.map((x) => x.life) }, true);
+    for (const x of (Array.isArray(r?.result) ? r.result : [])) {
+      const part = PARTS.find((pp) => pp.life.siid === x.siid && pp.life.piid === x.piid);
+      if (part && x.code === 0) partLife[part.key] = x.value;
+    }
+    drawParts();
+  } catch { /* se reintenta luego */ }
+}
+function drawParts() {
+  const box = $("parts");
+  box.innerHTML = "";
+  for (const part of PARTS) {
+    const v = partLife[part.key];
+    const row = document.createElement("div");
+    row.className = "part";
+    const top = document.createElement("div");
+    top.className = "top";
+    const label = document.createElement("span");
+    label.textContent = v == null ? `${part.name}: sin datos` : `${part.name}: ${v} %` + (v <= 10 ? " · cámbialo" : "");
+    const b = document.createElement("button");
+    b.textContent = "Lo he cambiado";
+    b.onclick = () => resetPart(part);
+    top.append(label, b);
+    const bar = document.createElement("div");
+    bar.className = "pbar" + (v != null && v <= 10 ? " low" : "");
+    const fill = document.createElement("i");
+    fill.style.width = (v ?? 0) + "%";
+    bar.append(fill);
+    row.append(top, bar);
+    box.append(row);
+  }
+  updateAlert();
+}
+async function resetPart(part) {
+  if (!window.confirm(`¿Has cambiado la pieza «${part.name}»? Su contador volverá al 100 %.`)) return;
+  try {
+    // 7.1 reset-consumable con el número de pieza (1 principal, 2 lateral, 3 filtro, 4 mopa)
+    const r = await call({ action: "action", did: did(), siid: 7, aiid: 1, in: [part.idx] });
+    setStatus(okCode(r) ? `${part.name} reiniciado ✓` : "El robot no ha aceptado el reinicio (mira Diagnóstico).", okCode(r) ? "ok" : "bad");
+    loadParts(true);
+  } catch (e) { quiet(e); }
+}
+
+function updateAlert() {
+  const msgs = [];
+  if (store.get("binlast") && Number(store.get("binarea") || 0) >= binLimit()) msgs.push("Toca vaciar el depósito.");
+  const worn = PARTS.filter((x) => partLife[x.key] != null && partLife[x.key] <= 10).map((x) => x.name.toLowerCase());
+  if (worn.length) msgs.push("Cambia: " + worn.join(", ") + ".");
+  $("alert").textContent = msgs.join(" ");
+  $("alert").classList.toggle("hidden", !msgs.length);
 }
 
 async function setProp(prop, value, txt) {
@@ -523,6 +636,8 @@ $("vol").addEventListener("change", () => {
     volBusy = false;
   }, 300);
 });
+document.querySelectorAll("#binLimit button").forEach((b) => (b.onclick = () => { store.set("binlimit", b.dataset.v); drawBin(); }));
+$("binReset").onclick = () => { store.set("binarea", "0"); drawBin(); setStatus("Contador del depósito a cero ✓", "ok"); };
 $("cleanRooms").onclick = () => cleanRooms([...picked]);
 $("loadRooms").onclick = loadRooms;
 $("find").onclick = findRobot;
@@ -551,6 +666,8 @@ $("reset").onclick = () => { store.del("key"); $("name").value = store.get("name
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 show();
+drawBin();
+drawParts();
 refresh();
 const timer = setInterval(() => refresh(), wasCleaningFast());
 function wasCleaningFast() { return 15000; }
