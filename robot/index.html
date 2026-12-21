@@ -226,7 +226,7 @@ async function refresh() {
   try {
     const r = await call({ action: "get", did: did(), props: [P.status, P.battery, P.suction, P.mode, P.water] }, true);
     const vals = {};
-    for (const x of r?.result ?? []) vals[`${x.siid}.${x.piid}`] = x.value;
+    for (const x of (Array.isArray(r?.result) ? r.result : [])) vals[`${x.siid}.${x.piid}`] = x.value;
     const st = vals["2.1"], bat = vals["3.1"];
     if (st != null) $("stText").textContent = STATUS[st] ?? `Estado ${st}`;
     if (bat != null) { $("batTxt").textContent = bat + " %"; $("batBar").style.setProperty("--b", bat); }
@@ -240,7 +240,7 @@ async function setProp(prop, value, txt) {
   if (!did()) return setStatus("Primero pulsa «Buscar robot».", "bad");
   try {
     const r = await call({ action: "set", did: did(), props: [{ ...prop, value }] });
-    const ok = (r?.result ?? []).every((x) => x.code === 0);
+    const ok = Array.isArray(r?.result) ? r.result.every((x) => x.code === 0) : okCode(r);
     setStatus(ok ? txt + " ✓" : "El robot no ha aceptado el cambio (mira Diagnóstico).", ok ? "ok" : "bad");
     if (ok) refresh();
   } catch (e) { quiet(e); }
@@ -310,8 +310,10 @@ async function loadRooms() {
       try { r = await call(t, true); } catch (e) { if (e.message === "verify") throw e; r = { error: e.message }; }
       seen.push({ enviado: t, respuesta: r });
       const vals = [];
-      for (const x of r?.result ?? []) if (x?.value != null) vals.push(x.value);
-      for (const o of r?.result?.out ?? []) vals.push(o);
+      const res = r?.result;
+      if (Array.isArray(res)) { for (const x of res) if (x?.value != null) vals.push(x.value); }
+      else if (res && Array.isArray(res.out)) { for (const o of res.out) vals.push(o?.value ?? o); }
+      else if (res && typeof res === "object") vals.push(res);
       for (const v of vals) found = found.concat(parseRooms(typeof v === "string" ? v : JSON.stringify(v)));
       if (found.length) break;
     }
