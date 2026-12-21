@@ -20,6 +20,7 @@ h2{margin:0 0 10px;font-size:18px}
 p{margin:0 0 12px;color:var(--dim)}
 .card{background:var(--card);border-radius:18px;padding:18px;margin:14px 0}
 label{display:block;font-size:14px;color:var(--dim);margin:10px 0 6px}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc);height:44px}
 input{width:100%;font-size:16px;padding:12px 14px;border-radius:12px;border:1px solid #3a3f4b;background:#14161b;color:var(--ink)}
 button{font:inherit;font-weight:600;border:0;border-radius:14px;padding:12px 14px;min-height:48px;cursor:pointer;background:#2e323c;color:var(--ink)}
 button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
@@ -120,6 +121,8 @@ details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;d
         <button data-v="1">Media</button>
         <button data-v="2">Mucha</button>
       </div>
+      <h2 style="margin-top:16px">Volumen del robot <span id="volTxt" style="color:var(--dim);font-weight:400">—</span></h2>
+      <input id="vol" type="range" min="0" max="10" step="1" value="5" aria-label="Volumen del robot">
     </div>
 
     <div class="card">
@@ -163,6 +166,7 @@ const P = {
   suction: { siid: 2, piid: 11 },
   battery: { siid: 3, piid: 1 },
   water:   { siid: 7, piid: 6 },
+  volume:  { siid: 4, piid: 2 },
 };
 const STATUS = ["Durmiendo", "En espera", "En pausa", "Volviendo a la base", "Cargando", "Aspirando",
   "Aspirando y fregando", "Fregando", "Actualizando", "Haciendo el mapa", "Carga completa"];
@@ -226,7 +230,7 @@ function paintSeg(id, v) {
 async function refresh() {
   if (!did() || document.hidden) return;
   try {
-    const r = await call({ action: "get", did: did(), props: [P.status, P.battery, P.suction, P.mode, P.water] }, true);
+    const r = await call({ action: "get", did: did(), props: [P.status, P.battery, P.suction, P.mode, P.water, P.volume] }, true);
     const vals = {};
     for (const x of (Array.isArray(r?.result) ? r.result : [])) vals[`${x.siid}.${x.piid}`] = x.value;
     const st = vals["2.1"], bat = vals["3.1"];
@@ -235,6 +239,7 @@ async function refresh() {
     if (vals["2.11"] != null) paintSeg("suction", vals["2.11"]);
     if (vals["2.4"] != null) paintSeg("mode", vals["2.4"]);
     if (vals["7.6"] != null) paintSeg("water", vals["7.6"]);
+    if (vals["4.2"] != null && !volBusy) { $("vol").value = vals["4.2"]; $("volTxt").textContent = vals["4.2"]; }
   } catch { /* sin conexión: se reintenta en el siguiente ciclo */ }
 }
 
@@ -435,6 +440,12 @@ document.querySelectorAll("[data-cmd]").forEach((b) => (b.onclick = () => run(b.
 document.querySelectorAll("#suction button").forEach((b) => (b.onclick = () => setProp(P.suction, Number(b.dataset.v), "Potencia " + SUCTION_TXT[b.dataset.v])));
 document.querySelectorAll("#mode button").forEach((b) => (b.onclick = () => setProp(P.mode, Number(b.dataset.v), "Modo " + b.textContent.toLowerCase())));
 document.querySelectorAll("#water button").forEach((b) => (b.onclick = () => setProp(P.water, Number(b.dataset.v), "Agua " + b.textContent.toLowerCase())));
+let volBusy = false, volT = null;
+$("vol").addEventListener("input", () => { volBusy = true; $("volTxt").textContent = $("vol").value; });
+$("vol").addEventListener("change", () => {
+  clearTimeout(volT);
+  volT = setTimeout(async () => { await setProp(P.volume, Number($("vol").value), "Volumen " + $("vol").value); volBusy = false; }, 300);
+});
 $("cleanRooms").onclick = () => cleanRooms([...picked]);
 $("loadRooms").onclick = loadRooms;
 $("find").onclick = findRobot;
