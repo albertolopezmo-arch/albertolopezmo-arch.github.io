@@ -297,42 +297,27 @@ function parseRooms(raw) {
 
 async function loadRooms() {
   if (!did()) return setStatus("Primero pulsa «Buscar robot».", "bad");
-  setStatus("Cargando habitaciones…");
-  // 10.17 room-id-name-list · 10.22 mijia-room-list · 10.13 get-map-room-list (con y sin id de mapa)
-  let mapId = null;
+  setStatus("Buscando habitaciones (tarda unos segundos)…");
   try {
-    const m = await call({ action: "get", did: did(), props: [{ siid: 10, piid: 2 }] }, true);
-    mapId = Array.isArray(m?.result) ? m.result[0]?.value ?? null : null;
-  } catch (e) { if (e.message === "verify") return quiet(e); }
-  const tries = [
-    { action: "get", did: did(), props: [{ siid: 10, piid: 17 }] },
-    { action: "get", did: did(), props: [{ siid: 10, piid: 22 }] },
-    { action: "action", did: did(), siid: 10, aiid: 13 },
-  ];
-  if (mapId != null) tries.push({ action: "action", did: did(), siid: 10, aiid: 13, in: [mapId] });
-  const seen = [];
-  let found = [];
-  try {
-    for (const t of tries) {
-      let r;
-      try { r = await call(t, true); } catch (e) { if (e.message === "verify") throw e; r = { error: e.message }; }
-      seen.push({ enviado: t, respuesta: r });
+    const r = await call({ action: "probe", did: did() }, true);
+    const probe = r?.probe ?? {};
+    log({ prueba: Object.keys(probe).length + " consultas guardadas" });
+    let found = [];
+    for (const [k, v] of Object.entries(probe)) {
+      if (k === "get 10.4" || k === "act 10.1") continue; // lista de planos, no habitaciones
+      const res = v?.result ?? v;
       const vals = [];
-      const res = r?.result;
-      if (Array.isArray(res)) { for (const x of res) if (x?.value != null) vals.push(x.value); }
-      else if (res && Array.isArray(res.out)) { for (const o of res.out) vals.push(o?.value ?? o); }
-      else if (res && typeof res === "object") vals.push(res);
-      for (const v of vals) found = found.concat(parseRooms(typeof v === "string" ? v : JSON.stringify(v)));
-      if (found.length) break;
+      if (res?.value != null) vals.push(res.value);
+      if (Array.isArray(res?.out)) for (const o of res.out) vals.push(o?.value ?? o);
+      for (const x of vals) found = found.concat(parseRooms(typeof x === "string" ? x : JSON.stringify(x)));
     }
-    log(seen);
-    if (!found.length) return setStatus("No he podido leer las habitaciones. Mándame una captura de Diagnóstico.", "bad");
-    const uniq = new Map(found.map((r) => [r.id, r]));
+    const uniq = new Map(found.map((x) => [x.id, x]));
+    if (!uniq.size) return setStatus("Todavía no las encuentro. Dile a Claude que ya has pulsado el botón.", "bad");
     rooms = [...uniq.values()];
     store.set("rooms", JSON.stringify(rooms));
     drawRooms();
     setStatus(`${rooms.length} habitaciones cargadas ✓`, "ok");
-  } catch (e) { log(seen); quiet(e); }
+  } catch (e) { quiet(e); }
 }
 
 function drawRooms() {
