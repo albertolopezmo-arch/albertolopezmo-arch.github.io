@@ -250,7 +250,10 @@ async function refresh() {
     if (vals["2.4"] != null) paintSeg("mode", vals["2.4"]);
     if (vals["7.6"] != null) paintSeg("water", vals["7.6"]);
     progress(st, vals["7.23"], vals["7.22"], vals["7.29"]);
-    if (vals["4.2"] != null && !volBusy) { $("vol").value = vals["4.2"]; $("volTxt").textContent = vals["4.2"]; }
+    if (vals["4.2"] != null && !volBusy) {
+      const v = vals["4.2"] > 10 || store.get("vol100") === "1" ? Math.round(vals["4.2"] / 10) : vals["4.2"];
+      $("vol").value = v; $("volTxt").textContent = v;
+    }
   } catch { /* sin conexión: se reintenta en el siguiente ciclo */ }
 }
 
@@ -493,7 +496,21 @@ let volBusy = false, volT = null;
 $("vol").addEventListener("input", () => { volBusy = true; $("volTxt").textContent = $("vol").value; });
 $("vol").addEventListener("change", () => {
   clearTimeout(volT);
-  volT = setTimeout(async () => { await setProp(P.volume, Number($("vol").value), "Volumen " + $("vol").value); volBusy = false; }, 300);
+  volT = setTimeout(async () => {
+    const v = Number($("vol").value);
+    try {
+      let r = await call({ action: "set", did: did(), props: [{ ...P.volume, value: v * 10 }] });
+      let ok = Array.isArray(r?.result) && r.result.every((x) => x.code === 0);
+      if (ok) store.set("vol100", "1");
+      else {
+        r = await call({ action: "set", did: did(), props: [{ ...P.volume, value: v }] });
+        ok = Array.isArray(r?.result) && r.result.every((x) => x.code === 0);
+        if (ok) store.set("vol100", "0");
+      }
+      setStatus(ok ? `Volumen ${v} ✓` : "El robot no ha aceptado el volumen (mira Diagnóstico).", ok ? "ok" : "bad");
+    } catch (e) { quiet(e); }
+    volBusy = false;
+  }, 300);
 });
 $("cleanRooms").onclick = () => cleanRooms([...picked]);
 $("loadRooms").onclick = loadRooms;
