@@ -44,6 +44,7 @@ button:disabled{opacity:.5}
 .bat{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:15px}
 .bat i{display:block;width:44px;height:14px;border:2px solid var(--dim);border-radius:4px;position:relative}
 .bat i::after{content:"";position:absolute;inset:1px;width:calc(var(--b,0) * 1%);max-width:calc(100% - 2px);background:var(--ok);border-radius:2px}
+.pbar{height:12px;background:#14161b;border-radius:8px;overflow:hidden}.pbar i{display:block;height:100%;width:0;background:var(--acc);border-radius:8px;transition:width .6s}
 .rooms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .rooms button{text-align:left;font-weight:500}
 .rooms button.on{background:var(--acc);color:#fff}
@@ -78,6 +79,12 @@ details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;d
       <div class="state">
         <b id="stText">—</b>
         <span class="bat"><i id="batBar"></i><span id="batTxt">—</span></span>
+      </div>
+      <div id="prog" class="hidden" style="margin:4px 0 12px">
+        <div class="pbar"><i id="pfill"></i></div>
+        <div style="display:flex;justify-content:space-between;color:var(--dim);font-size:14px;margin-top:6px">
+          <span id="ptxt"></span><span id="pmin"></span>
+        </div>
       </div>
       <div class="center">
         <button id="mic" aria-label="Hablar"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button>
@@ -167,6 +174,9 @@ const P = {
   battery: { siid: 3, piid: 1 },
   water:   { siid: 7, piid: 6 },
   volume:  { siid: 4, piid: 2 },
+  cleanMin:  { siid: 7, piid: 22 },
+  cleanArea: { siid: 7, piid: 23 },
+  lastArea:  { siid: 7, piid: 29 },
 };
 const STATUS = ["Durmiendo", "En espera", "En pausa", "Volviendo a la base", "Cargando", "Aspirando",
   "Aspirando y fregando", "Fregando", "Actualizando", "Haciendo el mapa", "Carga completa"];
@@ -230,7 +240,7 @@ function paintSeg(id, v) {
 async function refresh() {
   if (!did() || document.hidden) return;
   try {
-    const r = await call({ action: "get", did: did(), props: [P.status, P.battery, P.suction, P.mode, P.water, P.volume] }, true);
+    const r = await call({ action: "get", did: did(), props: [P.status, P.battery, P.suction, P.mode, P.water, P.volume, P.cleanMin, P.cleanArea, P.lastArea] }, true);
     const vals = {};
     for (const x of (Array.isArray(r?.result) ? r.result : [])) vals[`${x.siid}.${x.piid}`] = x.value;
     const st = vals["2.1"], bat = vals["3.1"];
@@ -239,8 +249,45 @@ async function refresh() {
     if (vals["2.11"] != null) paintSeg("suction", vals["2.11"]);
     if (vals["2.4"] != null) paintSeg("mode", vals["2.4"]);
     if (vals["7.6"] != null) paintSeg("water", vals["7.6"]);
+    progress(st, vals["7.23"], vals["7.22"], vals["7.29"]);
     if (vals["4.2"] != null && !volBusy) { $("vol").value = vals["4.2"]; $("volTxt").textContent = vals["4.2"]; }
   } catch { /* sin conexión: se reintenta en el siguiente ciclo */ }
+}
+
+// ---------- progreso ----------
+// El robot da m² limpiados y minutos; el % sale de comparar con lo que midió esa misma limpieza otras veces.
+const CLEANING = [5, 6, 7];
+const learned = () => { try { return JSON.parse(store.get("areas") || "{}"); } catch { return {}; } };
+let lastSeenArea = 0, wasCleaning = false;
+function progress(st, area, mins, prevArea) {
+  const job = store.get("job") || "all";
+  const box = $("prog");
+  if (CLEANING.includes(st)) {
+    wasCleaning = true;
+    if (area != null) lastSeenArea = area;
+    const L = learned();
+    const expected = L[job] || (job === "all" ? prevArea : 0) || 0;
+    box.classList.remove("hidden");
+    if (expected > 0 && area != null) {
+      const pct = Math.min(99, Math.round((area / expected) * 100));
+      $("pfill").style.width = pct + "%";
+      $("ptxt").textContent = `${pct} % · ${area} de ~${expected} m²`;
+    } else {
+      $("pfill").style.width = "0%";
+      $("ptxt").textContent = area != null ? `${area} m² limpios (la primera vez aprendo el total)` : "Limpiando…";
+    }
+    $("pmin").textContent = mins != null ? `${mins} min` : "";
+  } else if (wasCleaning && [3, 4, 10].includes(st)) {
+    // ha terminado: guardo los m² de esta limpieza para la próxima vez
+    if (lastSeenArea > 0) { const L = learned(); L[job] = Math.max(L[job] || 0, lastSeenArea); store.set("areas", JSON.stringify(L)); }
+    wasCleaning = false;
+    box.classList.remove("hidden");
+    $("pfill").style.width = "100%";
+    $("ptxt").textContent = `Terminado · ${lastSeenArea || area || 0} m²`;
+    $("pmin").textContent = mins != null ? `${mins} min` : "";
+  } else if (!wasCleaning && $("ptxt").textContent.indexOf("Terminado") !== 0) {
+    box.classList.add("hidden");
+  }
 }
 
 async function setProp(prop, value, txt) {
@@ -257,6 +304,7 @@ async function setProp(prop, value, txt) {
 async function run(cmd) {
   const c = CMDS[cmd];
   if (!did()) return setStatus("Primero pulsa «Buscar robot».", "bad");
+  if (cmd === "start") store.set("job", "all");
   setStatus(c.txt + "…");
   try {
     const r = await call({ action: "action", did: did(), siid: c.siid, aiid: c.aiid });
@@ -267,6 +315,7 @@ async function run(cmd) {
 
 async function cleanRooms(ids) {
   if (!ids.length) return;
+  store.set("job", "rooms:" + [...ids].sort((a, b) => a - b).join(","));
   const names = ids.map((id) => rooms.find((r) => r.id === id)?.name ?? id).join(", ");
   setStatus(`Limpiando ${names}…`);
   try {
@@ -475,7 +524,8 @@ $("reset").onclick = () => { store.del("key"); $("name").value = store.get("name
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 show();
 refresh();
-const timer = setInterval(refresh, 20000);
+const timer = setInterval(() => refresh(), wasCleaningFast());
+function wasCleaningFast() { return 15000; }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 }
 </script>
