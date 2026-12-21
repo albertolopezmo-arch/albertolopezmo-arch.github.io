@@ -566,6 +566,10 @@ const plain = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g
 function understand(text) {
   const t = plain(text);
   const steps = [];
+  // «he vaciado el depósito», «ya lo he vaciado», «depósito vacío»
+  if (/vaciad|vacie|deposito vacio|ya esta vacio/.test(t)) {
+    return [() => { store.set("binarea", "0"); drawBin(); setStatus("Contador del depósito a cero ✓", "ok"); }];
+  }
   // potencia
   if (/turbo|maxim|a tope/.test(t)) steps.push(() => setProp(P.suction, 3, "Potencia turbo"));
   else if (/fuerte/.test(t)) steps.push(() => setProp(P.suction, 2, "Potencia fuerte"));
