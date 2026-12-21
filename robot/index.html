@@ -196,14 +196,14 @@ function show() {
 function setStatus(text, cls = "") { $("status").className = cls; $("status").textContent = text; }
 function log(obj) { $("log").textContent = typeof obj === "string" ? obj : JSON.stringify(obj, null, 2); }
 
-async function call(body) {
+async function call(body, silent = false) {
   const res = await fetch(API, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ ...body, key: store.get("key") }),
   });
   const data = await res.json().catch(() => ({ error: "Respuesta no válida" }));
-  log({ enviado: body, http: res.status, respuesta: data });
+  if (!silent) log({ enviado: body, http: res.status, respuesta: data });
   if (res.status === 409 && data.need_code) {
     setStatus("Xiaomi te ha enviado un código por email. Escríbelo abajo.", "bad");
     $("codeBox").classList.remove("hidden");
@@ -224,7 +224,7 @@ function paintSeg(id, v) {
 async function refresh() {
   if (!did() || document.hidden) return;
   try {
-    const r = await call({ action: "get", did: did(), props: [P.status, P.battery, P.suction, P.mode, P.water] });
+    const r = await call({ action: "get", did: did(), props: [P.status, P.battery, P.suction, P.mode, P.water] }, true);
     const vals = {};
     for (const x of r?.result ?? []) vals[`${x.siid}.${x.piid}`] = x.value;
     const st = vals["2.1"], bat = vals["3.1"];
@@ -297,24 +297,32 @@ function parseRooms(raw) {
 async function loadRooms() {
   if (!did()) return setStatus("Primero pulsa «Buscar robot».", "bad");
   setStatus("Cargando habitaciones…");
+  const tries = [
+    { action: "get", did: did(), props: [{ siid: 10, piid: 17 }, { siid: 10, piid: 22 }, { siid: 10, piid: 4 }, { siid: 10, piid: 2 }] },
+    { action: "action", did: did(), siid: 10, aiid: 13 },
+    { action: "action", did: did(), siid: 10, aiid: 1 },
+  ];
+  const seen = [];
+  let found = [];
   try {
-    let found = [];
-    // 1) propiedad 10.17 (room-id-name-list)
-    const r1 = await call({ action: "get", did: did(), props: [{ siid: 10, piid: 17 }] });
-    const v1 = r1?.result?.[0]?.value;
-    if (v1) found = parseRooms(v1);
-    // 2) si no hay nada, acción 10.13 (get-map-room-list)
-    if (!found.length) {
-      const r2 = await call({ action: "action", did: did(), siid: 10, aiid: 13 });
-      const outs = r2?.result?.out ?? [];
-      for (const o of outs) found = found.concat(parseRooms(typeof o === "string" ? o : JSON.stringify(o)));
+    for (const t of tries) {
+      let r;
+      try { r = await call(t, true); } catch (e) { if (e.message === "verify") throw e; r = { error: e.message }; }
+      seen.push({ enviado: t, respuesta: r });
+      const vals = [];
+      for (const x of r?.result ?? []) if (x?.value != null) vals.push(x.value);
+      for (const o of r?.result?.out ?? []) vals.push(o);
+      for (const v of vals) found = found.concat(parseRooms(typeof v === "string" ? v : JSON.stringify(v)));
+      if (found.length) break;
     }
+    log(seen);
     if (!found.length) return setStatus("No he podido leer las habitaciones. Mándame una captura de Diagnóstico.", "bad");
-    rooms = found;
+    const uniq = new Map(found.map((r) => [r.id, r]));
+    rooms = [...uniq.values()];
     store.set("rooms", JSON.stringify(rooms));
     drawRooms();
     setStatus(`${rooms.length} habitaciones cargadas ✓`, "ok");
-  } catch (e) { quiet(e); }
+  } catch (e) { log(seen); quiet(e); }
 }
 
 function drawRooms() {
