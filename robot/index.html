@@ -175,6 +175,7 @@ const store = {
 };
 let rooms = [];
 try { rooms = JSON.parse(store.get("rooms") || "[]"); } catch { rooms = []; }
+if (store.get("roomsv") !== "2") { rooms = []; store.del("rooms"); store.set("roomsv", "2"); }
 const picked = new Set();
 
 function show() {
@@ -297,11 +298,18 @@ function parseRooms(raw) {
 async function loadRooms() {
   if (!did()) return setStatus("Primero pulsa «Buscar robot».", "bad");
   setStatus("Cargando habitaciones…");
+  // 10.17 room-id-name-list · 10.22 mijia-room-list · 10.13 get-map-room-list (con y sin id de mapa)
+  let mapId = null;
+  try {
+    const m = await call({ action: "get", did: did(), props: [{ siid: 10, piid: 2 }] }, true);
+    mapId = Array.isArray(m?.result) ? m.result[0]?.value ?? null : null;
+  } catch (e) { if (e.message === "verify") return quiet(e); }
   const tries = [
-    { action: "get", did: did(), props: [{ siid: 10, piid: 17 }, { siid: 10, piid: 22 }, { siid: 10, piid: 4 }, { siid: 10, piid: 2 }] },
+    { action: "get", did: did(), props: [{ siid: 10, piid: 17 }] },
+    { action: "get", did: did(), props: [{ siid: 10, piid: 22 }] },
     { action: "action", did: did(), siid: 10, aiid: 13 },
-    { action: "action", did: did(), siid: 10, aiid: 1 },
   ];
+  if (mapId != null) tries.push({ action: "action", did: did(), siid: 10, aiid: 13, in: [mapId] });
   const seen = [];
   let found = [];
   try {
