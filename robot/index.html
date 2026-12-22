@@ -31,10 +31,26 @@ button:disabled{opacity:.5}
 .seg button{background:transparent;font-size:14px;padding:10px 4px;min-height:44px}
 .seg button.on{background:var(--acc);color:#fff}
 .seg.three{grid-template-columns:repeat(3,minmax(0,1fr))}
-#mic{width:140px;height:140px;border-radius:50%;margin:4px auto;display:grid;place-items:center;background:var(--acc);box-shadow:0 0 0 0 rgba(255,106,19,.5)}
-#mic svg{width:60px;height:60px;fill:#fff}
+.hero{position:relative;display:flex;justify-content:center;align-items:center;margin:6px 0 4px}
+.bot{position:relative;width:min(230px,60vw);aspect-ratio:1}
+.bot img{width:100%;height:100%;object-fit:contain;display:block;filter:drop-shadow(0 10px 24px rgba(0,0,0,.45))}
+.arrows{position:absolute;inset:-16%;width:132%;height:132%;opacity:0;pointer-events:none;transition:opacity .4s}
+.arrows path{fill:none;stroke:var(--acc);stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+.moving .arrows{opacity:1;animation:spin 5s linear infinite}
+.moving img{animation:drive 2.2s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes drive{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-4px) rotate(2deg)}}
+#mic{position:absolute;right:0;bottom:4px;width:68px;height:68px;border-radius:50%;padding:0;display:grid;place-items:center;background:var(--acc);box-shadow:0 0 0 0 rgba(255,106,19,.5)}
+#mic svg{width:32px;height:32px;fill:#fff}
 #mic.on{animation:pulse 1.2s infinite}
-@keyframes pulse{to{box-shadow:0 0 0 28px rgba(255,106,19,0)}}
+@keyframes pulse{to{box-shadow:0 0 0 22px rgba(255,106,19,0)}}
+#remote{position:fixed;inset:0;z-index:20;background:var(--bg);padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:16px;overflow:auto}
+#remote h2{font-size:24px;margin:8px 0 0}
+.pad{display:grid;grid-template-columns:repeat(3,92px);grid-template-rows:repeat(3,92px);gap:10px;margin-top:8px;touch-action:none;user-select:none;-webkit-user-select:none}
+.pad button{font-size:34px;border-radius:22px;background:#2e323c;padding:0;min-height:0}
+.pad button.go{background:var(--acc);color:#fff}
+.pad .stop{background:var(--bad);color:#fff;font-size:18px}
+.pad .empty{visibility:hidden}
 .center{text-align:center}
 #heard{min-height:24px;font-size:18px;color:var(--ink)}
 #status{font-size:15px}
@@ -92,10 +108,25 @@ details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;d
           <span id="ptxt"></span><span id="pmin"></span>
         </div>
       </div>
-      <div class="center">
+      <div class="hero">
+        <div class="bot" id="bot">
+          <svg class="arrows" viewBox="0 0 200 200" aria-hidden="true">
+            <g><path d="M94 6 L104 12 L94 18"/></g>
+            <g transform="rotate(45 100 100)"><path d="M94 6 L104 12 L94 18"/></g>
+            <g transform="rotate(90 100 100)"><path d="M94 6 L104 12 L94 18"/></g>
+            <g transform="rotate(135 100 100)"><path d="M94 6 L104 12 L94 18"/></g>
+            <g transform="rotate(180 100 100)"><path d="M94 6 L104 12 L94 18"/></g>
+            <g transform="rotate(225 100 100)"><path d="M94 6 L104 12 L94 18"/></g>
+            <g transform="rotate(270 100 100)"><path d="M94 6 L104 12 L94 18"/></g>
+            <g transform="rotate(315 100 100)"><path d="M94 6 L104 12 L94 18"/></g>
+          </svg>
+          <img src="robot.png" alt="Tu robot" width="560" height="560">
+        </div>
         <button id="mic" aria-label="Hablar"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button>
+      </div>
+      <div class="center">
         <div id="heard"></div>
-        <p id="hint">Di, por ejemplo: «<span class="nm">Robot</span>, limpia la cocina en turbo dos veces»</p>
+        <p id="hint">Di, por ejemplo: «<span class="nm">Robot</span>, limpia la cocina en turbo dos veces» o «abre el mando»</p>
         <div id="status"></div>
       </div>
     </div>
@@ -107,11 +138,31 @@ details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;d
       <button class="pri" id="sendCode">Enviar código</button>
     </div>
 
+    <section id="remote" class="hidden" aria-label="Mando a distancia">
+      <h2>Mando a distancia</h2>
+      <p style="text-align:center;margin:0">Mantén pulsada una flecha para moverlo. También puedes decir «adelante», «izquierda», «derecha», «atrás» o «para».</p>
+      <div class="pad" id="pad">
+        <button class="empty" tabindex="-1"></button>
+        <button data-dir="1" aria-label="Adelante">▲</button>
+        <button class="empty" tabindex="-1"></button>
+        <button data-dir="2" aria-label="Izquierda">◀</button>
+        <button data-dir="5" class="stop" aria-label="Parar">Parar</button>
+        <button data-dir="3" aria-label="Derecha">▶</button>
+        <button class="empty" tabindex="-1"></button>
+        <button data-dir="4" aria-label="Atrás">▼</button>
+        <button class="empty" tabindex="-1"></button>
+      </div>
+      <button id="remoteMic" class="pri" style="max-width:320px">Hablar</button>
+      <div id="rstatus" style="min-height:22px;color:var(--dim)"></div>
+      <button id="remoteClose" style="width:100%;max-width:320px">Cerrar mando</button>
+    </section>
+
     <div class="row">
       <button data-cmd="start">Limpiar todo</button>
       <button data-cmd="stop">Parar</button>
       <button data-cmd="home">A la base</button>
     </div>
+    <button id="remoteOpen" style="width:100%;margin-top:10px">Mando a distancia</button>
 
     <div class="card">
       <h2>Potencia</h2>
@@ -208,6 +259,7 @@ const P = {
   cleanArea: { siid: 7, piid: 23 },
   lastArea:  { siid: 7, piid: 29 },
   lastStart: { siid: 7, piid: 27 },
+  dir:       { siid: 7, piid: 16 },
 };
 const STATUS = ["Durmiendo", "En espera", "En pausa", "Volviendo a la base", "Cargando", "Aspirando",
   "Aspirando y fregando", "Fregando", "Actualizando", "Haciendo el mapa", "Carga completa"];
@@ -275,7 +327,11 @@ async function refresh() {
     const vals = {};
     for (const x of (Array.isArray(r?.result) ? r.result : [])) vals[`${x.siid}.${x.piid}`] = x.value;
     const st = vals["2.1"], bat = vals["3.1"];
-    if (st != null) $("stText").textContent = STATUS[st] ?? `Estado ${st}`;
+    if (st != null) {
+      $("stText").textContent = STATUS[st] ?? `Estado ${st}`;
+      lastStatus = st;
+      $("bot").classList.toggle("moving", MOVING.includes(st) || remoteOn);
+    }
     if (bat != null) { $("batTxt").textContent = bat + " %"; $("batBar").style.setProperty("--b", bat); }
     if (vals["2.11"] != null) paintSeg("suction", vals["2.11"]);
     if (vals["2.4"] != null) paintSeg("mode", vals["2.4"]);
@@ -294,6 +350,8 @@ async function refresh() {
 // ---------- progreso ----------
 // El robot da m² limpiados y minutos; el % sale de comparar con lo que midió esa misma limpieza otras veces.
 const CLEANING = [5, 6, 7];
+const MOVING = [3, 5, 6, 7, 9]; // volviendo, aspirando, aspirando y fregando, fregando, haciendo mapa
+let lastStatus = null, finishedAt = 0;
 const learned = () => { try { return JSON.parse(store.get("areas") || "{}"); } catch { return {}; } };
 let lastSeenArea = 0, wasCleaning = false;
 function progress(st, area, mins, prevArea) {
@@ -318,11 +376,13 @@ function progress(st, area, mins, prevArea) {
     // ha terminado: guardo los m² de esta limpieza para la próxima vez
     if (lastSeenArea > 0) { const L = learned(); L[job] = Math.max(L[job] || 0, lastSeenArea); store.set("areas", JSON.stringify(L)); }
     wasCleaning = false;
+    finishedAt = Date.now();
+    partsAt = 0; // al terminar, vuelve a leer el desgaste
     box.classList.remove("hidden");
     $("pfill").style.width = "100%";
     $("ptxt").textContent = `Terminado · ${lastSeenArea || area || 0} m²`;
     $("pmin").textContent = mins != null ? `${mins} min` : "";
-  } else if (!wasCleaning && $("ptxt").textContent.indexOf("Terminado") !== 0) {
+  } else if (!wasCleaning && (!finishedAt || Date.now() - finishedAt > 15 * 60 * 1000)) {
     box.classList.add("hidden");
   }
 }
@@ -432,7 +492,7 @@ async function run(cmd) {
   try {
     const r = await call({ action: "action", did: did(), siid: c.siid, aiid: c.aiid });
     setStatus(okCode(r) ? c.txt + " ✓" : "El robot no ha aceptado la orden (mira Diagnóstico).", okCode(r) ? "ok" : "bad");
-    setTimeout(refresh, 3000);
+    setTimeout(() => { refresh().then(schedule); }, 3000);
   } catch (e) { quiet(e); }
 }
 
@@ -566,6 +626,16 @@ const plain = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g
 function understand(text) {
   const t = plain(text);
   const steps = [];
+  // mando a distancia
+  if (/(abr\w*|pon\w*|saca\w*|activa\w*)?\s*(el )?mando( a distancia)?/.test(t) && !/(cierra|quita|salir|sal del)/.test(t) && /mando/.test(t)) return [() => openRemote()];
+  if (/mando/.test(t) && /(cierra|quita|salir|sal del)/.test(t)) return [() => closeRemote()];
+  if (remoteOn) {
+    if (/adelante|avanza|recto|delante/.test(t)) return [() => voiceMove(1)];
+    if (/izquierda/.test(t)) return [() => voiceMove(2)];
+    if (/derecha/.test(t)) return [() => voiceMove(3)];
+    if (/atras|marcha atras|retrocede/.test(t)) return [() => voiceMove(4)];
+    if (/\b(para|parar|stop|quieto|detente)\b/.test(t)) return [() => voiceMove(5)];
+  }
   // «he vaciado el depósito», «ya lo he vaciado», «depósito vacío»
   if (/vaciad|vacie|deposito vacio|ya esta vacio/.test(t)) {
     return [() => { store.set("binarea", "0"); drawBin(); setStatus("Contador del depósito a cero ✓", "ok"); }];
@@ -604,6 +674,7 @@ $("mic").onclick = () => {
   rec.onresult = async (e) => {
     const r = e.results[e.results.length - 1];
     $("heard").textContent = "«" + r[0].transcript + "»";
+    if (remoteOn) $("rstatus").textContent = "«" + r[0].transcript + "»";
     if (!r.isFinal) return;
     const steps = understand(r[0].transcript);
     if (!steps.length) return setStatus("No he entendido la orden. Prueba «limpia la cocina», «turbo» o «a la base».", "bad");
@@ -613,6 +684,63 @@ $("mic").onclick = () => {
   rec.onend = () => { $("mic").classList.remove("on"); rec = null; };
   rec.start();
 };
+
+// ---------- mando a distancia ----------
+// 7.16 direction: 1 adelante, 2 izquierda, 3 derecha, 4 atrás, 5 parar, 10 salir del modo mando
+let remoteOn = false, holdTimer = null;
+async function sendDir(v) {
+  if (!did()) return;
+  try {
+    const r = await call({ action: "set", did: did(), props: [{ ...P.dir, value: v }] }, true);
+    const ok = Array.isArray(r?.result) && r.result.every((x) => x.code === 0);
+    if (!ok) { log({ mando: v, respuesta: r }); $("rstatus").textContent = "El robot no ha aceptado el movimiento (mira Diagnóstico)."; }
+  } catch (e) { $("rstatus").textContent = e.message === "verify" ? "Xiaomi pide verificar la cuenta." : e.message; }
+}
+const DIR_TXT = { 1: "Adelante", 2: "Izquierda", 3: "Derecha", 4: "Atrás", 5: "Parado" };
+function openRemote() {
+  if (!did()) return setStatus("Primero pulsa «Buscar robot».", "bad");
+  remoteOn = true;
+  $("remote").classList.remove("hidden");
+  $("rstatus").textContent = "Mando listo.";
+  schedule();
+}
+function closeRemote() {
+  stopHold();
+  remoteOn = false;
+  $("remote").classList.add("hidden");
+  sendDir(10);
+  setStatus("Mando cerrado.", "ok");
+  schedule();
+}
+function stopHold() { if (holdTimer) { clearInterval(holdTimer); holdTimer = null; } }
+function startHold(v) {
+  stopHold();
+  $("rstatus").textContent = DIR_TXT[v];
+  sendDir(v);
+  if (v !== 5) holdTimer = setInterval(() => sendDir(v), 700);
+}
+// moverse un rato con una orden de voz: unas cuantas órdenes seguidas y luego parar
+async function voiceMove(v) {
+  if (!remoteOn) openRemote();
+  stopHold();
+  $("rstatus").textContent = DIR_TXT[v];
+  if (v === 5) return sendDir(5);
+  for (let i = 0; i < 3; i++) { await sendDir(v); await new Promise((r) => setTimeout(r, 600)); }
+  sendDir(5);
+  $("rstatus").textContent = "Parado";
+}
+document.querySelectorAll("#pad [data-dir]").forEach((b) => {
+  const v = Number(b.dataset.dir);
+  b.addEventListener("pointerdown", (e) => { e.preventDefault(); b.classList.add("go"); startHold(v); });
+  const end = () => { if (!b.classList.contains("go")) return; b.classList.remove("go"); stopHold(); if (v !== 5) { sendDir(5); $("rstatus").textContent = "Parado"; } };
+  b.addEventListener("pointerup", end);
+  b.addEventListener("pointerleave", end);
+  b.addEventListener("pointercancel", end);
+  b.addEventListener("contextmenu", (e) => e.preventDefault());
+});
+$("remoteOpen").onclick = openRemote;
+$("remoteClose").onclick = closeRemote;
+$("remoteMic").onclick = () => $("mic").click();
 
 // ---------- botones ----------
 document.querySelectorAll("[data-cmd]").forEach((b) => (b.onclick = () => run(b.dataset.cmd)));
@@ -673,8 +801,14 @@ show();
 drawBin();
 drawParts();
 refresh();
-const timer = setInterval(() => refresh(), wasCleaningFast());
-function wasCleaningFast() { return 15000; }
+// Refresco: cada 8 s mientras se mueve, cada 25 s parado; así el final de la limpieza se ve enseguida
+let refreshTimer = null;
+function schedule() {
+  clearTimeout(refreshTimer);
+  const fast = MOVING.includes(lastStatus) || remoteOn;
+  refreshTimer = setTimeout(async () => { await refresh(); schedule(); }, fast ? 8000 : 25000);
+}
+schedule();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 }
 </script>
