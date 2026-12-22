@@ -1,5 +1,5 @@
 // Service worker mínimo: guarda la app para que abra rápido; las órdenes siempre van por red.
-const CACHE = "robot-v21";
+const CACHE = "robot-v22";
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-180.png", "robot.png"];
 
 self.addEventListener("install", (e) => {
