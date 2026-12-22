@@ -153,6 +153,7 @@ details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;d
         <button data-dir="4" aria-label="Atrás">▼</button>
         <button class="empty" tabindex="-1"></button>
       </div>
+      <button id="saveSpot" class="pri" style="max-width:320px;background:var(--ok);color:#10261b">Guardar este sitio</button>
       <button id="remoteMic" class="pri" style="max-width:320px">Hablar</button>
       <div id="rstatus" style="min-height:22px;color:var(--dim)"></div>
       <button id="remoteClose" style="width:100%;max-width:320px">Cerrar mando</button>
@@ -200,6 +201,7 @@ details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;d
       <p id="roomsHint">Pulsa «Cargar habitaciones» para traer las de tu mapa de Xiaomi Home.</p>
       <p id="roomsTip" style="font-size:13px">Mantén pulsada una habitación para cambiarle el nombre.</p>
       <div class="rooms" id="rooms"></div>
+      <div class="rooms" id="spots" style="margin-top:8px"></div>
       <div style="height:10px"></div>
       <button class="pri" id="cleanRooms" disabled>Limpiar las elegidas</button>
       <div style="height:8px"></div>
@@ -656,6 +658,8 @@ function understand(text) {
   // orden principal
   if (/\b(para|parar|stop|detente|deten|quieto|pausa)\b/.test(t)) return [() => run("stop")];
   if (/base|a casa|carga|vuelve/.test(t)) return [() => run("home")];
+  const spotHit = spots().find((sp) => t.includes(plain(sp.name)));
+  if (spotHit) { steps.push(() => cleanSpot(spotHit)); return steps; }
   const hit = rooms.filter((r) => t.includes(plain(r.name)));
   if (hit.length) steps.push(() => cleanRooms(hit.map((r) => r.id)));
   else if (/limpia|aspira|barre|empieza|friega|empezar/.test(t)) steps.push(() => run("start"));
@@ -685,6 +689,77 @@ $("mic").onclick = () => {
   rec.onend = () => { $("mic").classList.remove("on"); rec = null; };
   rec.start();
 };
+
+// ---------- sitios guardados (limpieza puntual) ----------
+// 9.1 start-point-clean: limpia alrededor de donde está. 9.5 target-point: punto en el mapa. 9.9 start-point-clean-ii: ir a un punto y limpiarlo.
+function spots() { try { return JSON.parse(store.get("spots") || "[]"); } catch { return []; } }
+function drawSpots() {
+  const box = $("spots");
+  box.innerHTML = "";
+  for (const sp of spots()) {
+    const b = document.createElement("button");
+    b.textContent = "📍 " + sp.name;
+    b.onclick = () => cleanSpot(sp);
+    let t = null;
+    b.addEventListener("pointerdown", () => { t = setTimeout(() => { t = "done"; spotMenu(sp); }, 700); });
+    b.addEventListener("pointerup", () => { if (t !== "done") clearTimeout(t); });
+    b.addEventListener("pointerleave", () => { if (t !== "done") clearTimeout(t); });
+    b.addEventListener("click", (e) => { if (t === "done") { e.stopImmediatePropagation(); t = null; } }, true);
+    box.append(b);
+  }
+}
+function spotMenu(sp) {
+  if (!window.confirm(`¿Borrar el sitio «${sp.name}»?`)) return;
+  store.set("spots", JSON.stringify(spots().filter((x) => x.name !== sp.name)));
+  drawSpots();
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function readPoint() {
+  const r = await call({ action: "get", did: did(), props: [{ siid: 9, piid: 5 }, { siid: 9, piid: 7 }, { siid: 9, piid: 8 }] }, true);
+  const res = Array.isArray(r?.result) ? r.result : [];
+  return { point: res.find((x) => x.piid === 5 && x.code === 0)?.value, raw: res };
+}
+async function saveSpot() {
+  const name = (window.prompt("¿Cómo se llama este sitio?", "Sofá") || "").trim();
+  if (!name) return;
+  $("rstatus").textContent = "Guardando… el robot va a limpiar aquí.";
+  stopHold();
+  await sendDir(5);
+  await sendDir(10);
+  remoteOn = false;
+  await wait(1500);
+  try {
+    const before = (await readPoint()).point;
+    const r = await call({ action: "action", did: did(), siid: 9, aiid: 1 }, true);
+    if (!okCode(r)) { log({ guardar_sitio: r }); $("rstatus").textContent = "El robot no ha aceptado la limpieza puntual (mira Diagnóstico)."; return; }
+    // el punto tarda unos segundos en aparecer
+    let got = null, raw = null;
+    for (let i = 0; i < 6 && !got; i++) {
+      await wait(2500);
+      const p = await readPoint();
+      raw = p.raw;
+      if (p.point && p.point !== before) got = p.point;
+      else if (p.point && i >= 3) got = p.point;
+    }
+    log({ guardar_sitio: name, punto_leido: got, respuestas: raw });
+    if (!got) { $("rstatus").textContent = "Está limpiando aquí, pero no he podido leer el punto. Mándale a Claude lo que pone en Diagnóstico."; return; }
+    const list = spots().filter((x) => x.name !== name);
+    list.push({ name, point: got });
+    store.set("spots", JSON.stringify(list));
+    drawSpots();
+    $("rstatus").textContent = `«${name}» guardado ✓ Está limpiando aquí ahora.`;
+    setStatus(`Sitio «${name}» guardado ✓`, "ok");
+  } catch (e) { $("rstatus").textContent = e.message; }
+}
+async function cleanSpot(sp) {
+  if (!did()) return setStatus("Primero pulsa «Buscar robot».", "bad");
+  setStatus(`Yendo a limpiar ${sp.name}…`);
+  try {
+    const r = await call({ action: "action", did: did(), siid: 9, aiid: 9, in: [sp.point] });
+    setStatus(okCode(r) ? `Yendo a limpiar ${sp.name} ✓` : "El robot no ha aceptado ir a ese sitio (mira Diagnóstico).", okCode(r) ? "ok" : "bad");
+    setTimeout(() => { refresh().then(schedule); }, 3000);
+  } catch (e) { quiet(e); }
+}
 
 // ---------- mando a distancia ----------
 // 7.16 direction: 1 adelante, 2 izquierda, 3 derecha, 4 atrás, 5 parar, 10 salir del modo mando
@@ -740,6 +815,7 @@ document.querySelectorAll("#pad [data-dir]").forEach((b) => {
   b.addEventListener("contextmenu", (e) => e.preventDefault());
 });
 $("remoteOpen").onclick = openRemote;
+$("saveSpot").onclick = saveSpot;
 $("remoteClose").onclick = closeRemote;
 $("remoteMic").onclick = () => $("mic").click();
 
@@ -799,6 +875,7 @@ $("reset").onclick = () => { store.del("key"); $("name").value = store.get("name
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 show();
+drawSpots();
 drawBin();
 drawParts();
 refresh();
