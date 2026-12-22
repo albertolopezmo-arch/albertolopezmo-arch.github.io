@@ -229,6 +229,11 @@ details summary{cursor:pointer;color:var(--dim);font-size:14px;min-height:44px;d
     <div class="card">
       <h2>Robot</h2>
       <div id="robotInfo"><p>Aún no has buscado el robot.</p></div>
+      <h2 style="margin-top:6px">Respuestas habladas</h2>
+      <div class="seg" id="vozSeg" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:12px">
+        <button data-v="on">Sí</button>
+        <button data-v="off">No</button>
+      </div>
       <button id="find" style="width:100%">Buscar robot</button>
       <div id="devices"></div>
     </div>
@@ -491,6 +496,9 @@ async function run(cmd) {
   const c = CMDS[cmd];
   if (!did()) return setStatus("Primero pulsa «Buscar robot».", "bad");
   if (cmd === "start") store.set("job", "all");
+  if (cmd === "start") say("limpiar-todo", "Sí, claro, voy a limpiar toda la casa.");
+  if (cmd === "stop") say("parar", "Vale, me paro.");
+  if (cmd === "home") say("base", "Vuelvo a la base.");
   setStatus(c.txt + "…");
   try {
     const r = await call({ action: "action", did: did(), siid: c.siid, aiid: c.aiid });
@@ -502,6 +510,10 @@ async function run(cmd) {
 async function cleanRooms(ids) {
   if (!ids.length) return;
   store.set("job", "rooms:" + [...ids].sort((a, b) => a - b).join(","));
+  if (ids.length === 1) {
+    const nm = rooms.find((r) => r.id === ids[0])?.name ?? "esa zona";
+    say("limpiar-" + slug(nm), `Sí, claro, voy a limpiar ${withArticle(nm)}.`);
+  } else say("limpiar-zonas", "Sí, claro, voy a limpiar esas zonas.");
   const names = ids.map((id) => rooms.find((r) => r.id === id)?.name ?? id).join(", ");
   setStatus(`Limpiando ${names}…`);
   try {
@@ -682,13 +694,38 @@ $("mic").onclick = () => {
     if (remoteOn) $("rstatus").textContent = "«" + r[0].transcript + "»";
     if (!r.isFinal) return;
     const steps = understand(r[0].transcript);
-    if (!steps.length) return setStatus("No he entendido la orden. Prueba «limpia la cocina», «turbo» o «a la base».", "bad");
-    for (const s of steps) await s(); // primero potencia/modo, luego limpiar
+    fromVoice = true;
+    if (!steps.length) {
+      say("no-entiendo", "No te he entendido, ¿me lo repites?");
+      fromVoice = false;
+      return setStatus("No he entendido la orden. Prueba «limpia la cocina», «turbo» o «a la base».", "bad");
+    }
+    try { for (const s of steps) await s(); } finally { fromVoice = false; } // primero potencia/modo, luego limpiar
   };
   rec.onerror = (e) => setStatus(e.error === "not-allowed" ? "Permite el micrófono para esta web." : "Error de voz: " + e.error, "bad");
   rec.onend = () => { $("mic").classList.remove("on"); rec = null; };
   rec.start();
 };
+
+// ---------- respuestas habladas ----------
+// Reproduce voz/<clave>.mp3 (frases generadas en ElevenLabs con la voz Carmelo).
+// Si falta el audio, usa la voz del móvil para no quedarse callado.
+const slug = (t) => plain(t).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+let fromVoice = false;
+const ARTICLE = { cocina: "la cocina", salon: "el salón", sofa: "bajo el sofá", entrada: "la entrada", mesa: "debajo de la mesa" };
+const withArticle = (nm) => ARTICLE[slug(nm)] ?? nm.toLowerCase();
+function say(key, text) {
+  if (!fromVoice || store.get("voz") === "off") return;
+  const a = new Audio(`voz/${key}.mp3`);
+  a.play().catch(() => {
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "es-ES";
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+    } catch {}
+  });
+}
 
 // ---------- sitios guardados (limpieza puntual) ----------
 // 9.1 start-point-clean: limpia alrededor de donde está. 9.5 target-point: punto en el mapa. 9.9 start-point-clean-ii: ir a un punto y limpiarlo.
@@ -754,6 +791,7 @@ async function saveSpot() {
 async function cleanSpot(sp) {
   if (!did()) return setStatus("Primero pulsa «Buscar robot».", "bad");
   setStatus(`Yendo a limpiar ${sp.name}…`);
+  say("limpiar-" + slug(sp.name), `Sí, claro, voy a limpiar ${withArticle(sp.name)}.`);
   try {
     const r = await call({ action: "action", did: did(), siid: 9, aiid: 9, in: [sp.point] });
     setStatus(okCode(r) ? `Yendo a limpiar ${sp.name} ✓` : "El robot no ha aceptado ir a ese sitio (mira Diagnóstico).", okCode(r) ? "ok" : "bad");
@@ -815,6 +853,9 @@ document.querySelectorAll("#pad [data-dir]").forEach((b) => {
   b.addEventListener("contextmenu", (e) => e.preventDefault());
 });
 $("remoteOpen").onclick = openRemote;
+function paintVoz() { document.querySelectorAll("#vozSeg button").forEach((b) => b.classList.toggle("on", b.dataset.v === (store.get("voz") || "on"))); }
+document.querySelectorAll("#vozSeg button").forEach((b) => (b.onclick = () => { store.set("voz", b.dataset.v); paintVoz(); }));
+paintVoz();
 $("saveSpot").onclick = saveSpot;
 $("remoteClose").onclick = closeRemote;
 $("remoteMic").onclick = () => $("mic").click();

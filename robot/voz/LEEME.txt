@@ -1,0 +1,1 @@
+Audios de respuesta de la voz (ElevenLabs, voz Carmelo). Nombres: limpiar-todo, limpiar-cocina, limpiar-salon, limpiar-sofa, limpiar-zonas, parar, base, no-entiendo (.mp3)
